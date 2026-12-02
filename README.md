@@ -1,0 +1,100 @@
+# Hashtag
+
+A light, fast Markdown reader and editor for macOS 26 and later. Built for reading first: open a file or a whole folder and get a clean page that stays up to date while other apps, or an AI agent, write to it.
+
+**[Read the guide](docs/Guide.md)** for everything it does. In the app it's under Help → Hashtag Guide (⌘?).
+
+## What it does
+
+**Reading**
+- CommonMark and GitHub Flavored Markdown: tables, task lists, strikethrough, footnotes, alerts
+- Code blocks coloured in about 190 languages, with a Copy button
+- Mermaid diagrams and KaTeX maths, loaded only when a document uses them
+- YAML front matter shown as a card
+- Reading time, a progress bar, collapsible sections, hover previews of linked files, an image viewer, and it reopens files where you left off
+- Light and dark appearance, three fonts, text size, line width, Focus Mode
+- Live reload when the file changes on disk
+
+**Finding your way**
+- ⌘K jumps to any file or heading in the folder with a few letters
+- Find in the document (⌘F) and search the whole folder (⇧⌘F)
+- Contents outline, back and forward, links between Markdown files
+
+**Organising a folder**
+- File tree with favourites and recent files
+- Tags from front matter
+- Link Check: dead links, missing images, `#section` links that go nowhere
+- A graph of how the files link together
+
+**Opening from anywhere**
+- GitHub, GitLab, gist or any Markdown link (⌘L)
+- Share menu and Services from other apps, Quick Look in Finder (press Space)
+- `hashtag://open?path=…` and `?url=…` links for scripts and agents
+
+**Editing and sharing**
+- Edit and Split views (⌘1 Preview, ⌘2 Split, ⌘3 Edit) with Markdown colouring
+- Export to PDF or HTML, print
+- Copy as rich text, plain text, Markdown, or a link to the section you're reading
+
+## Shortcuts
+
+| | |
+| --- | --- |
+| ⌘O / ⌘L | Open a file or folder / a web link |
+| ⌘1 ⌘2 ⌘3 | Preview, Split, Edit |
+| ⌥⌘1 … ⌥⌘5 | Sidebar: Files, Contents, Tags, Link Check, Search |
+| ⌘K | Go to file or heading |
+| ⌘F / ⇧⌘F | Find in document / in folder |
+| ⌘[ ⌘] | Back, forward |
+| ⌥⌘G | Graph |
+| ⇧⌘D | Focus Mode |
+| ⌥⌘← ⌥⌘→ | Collapse / expand all sections |
+| ⌘D | Favourite |
+| ⌥⌘C / ⌃⌘C | Copy as rich text / copy a link to this section |
+| ⇧⌘E | Export as PDF |
+
+The [guide](docs/Guide.md#keyboard-shortcuts) has the full list.
+
+## Privacy and safety
+
+A Markdown file is treated as untrusted input: nothing in a document can run script, navigate, or launch a program. Hashtag has no account and no analytics. It uses the network only to fetch a link you ask it to open and, unless you turn them off, remote images; with them off, WebKit itself refuses every web request a page makes. Web fetches are https-only, limited to public hosts, size-capped and quarantined. Links from outside (`hashtag://`) ask before they download or open a folder.
+
+It runs in the App Store sandbox: it reads only the files and folders you open or allow, remembers them between launches, and asks with an Open panel for anywhere else.
+
+## Build
+
+Needs Xcode 26, Node 22 or later and XcodeGen.
+
+```sh
+brew install xcodegen                      # once
+(cd web && npm ci && npm run build)        # renderer → Hashtag/Resources/web
+xcodegen generate
+open Hashtag.xcodeproj
+```
+
+Tests:
+
+```sh
+(cd web && npm test)
+xcodebuild -project Hashtag.xcodeproj -scheme Hashtag test
+```
+
+Release builds run in the App Store sandbox; Debug builds and the tests don't, so they can reach any file (see CLAUDE.md to try the sandbox from Debug). Local builds are ad-hoc signed; `scripts/appstore.sh` builds, signs and uploads the App Store version. The built renderer in `Hashtag/Resources/web` is committed, so the app builds without Node; rebuild it after changing `web/src`.
+
+## Project layout
+
+| Path | What's there |
+| --- | --- |
+| `Hashtag/` | The app: SwiftUI and AppKit shell, one web view per window for the page |
+| `web/` | The renderer (markdown-it and plugins, the stylesheet), bundled with esbuild |
+| `HashtagQuickLook/` | Finder previews |
+| `HashtagShare/` | Share menu extension |
+| `HashtagTests/`, `web/test/` | Tests |
+| `docs/Guide.md` | The user guide (also bundled into the app) |
+| `Demo/` | A sample folder to try things on |
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). Hashtag is built on open-source projects listed in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md); the full licence texts of everything bundled ship inside the app (About Hashtag → Third-Party Licences).
+
+See [CHANGELOG.md](CHANGELOG.md) for what's new.

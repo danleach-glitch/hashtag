@@ -1,0 +1,393 @@
+import AppKit
+import Observation
+
+nonisolated enum Paths {
+    /// Compare file URLs by their normalised path ("/a/b" == "/a/b/" == "/private/tmp/…" vs "/tmp/…").
+    static func key(_ url: URL) -> String { tidy(url.standardizedFileURL.resolvingSymlinksInPath().path) }
+
+    /// The spelling `key` gives a path once its symlinks are dealt with: no trailing slash, and
+    /// /tmp, /var and /etc without "/private".
+    static func tidy(_ path: String) -> String {
+        var path = path
+        while path.count > 1 && path.hasSuffix("/") { path.removeLast() }
+        // /tmp, /var and /etc are links into /private; spell them one way whether or not they exist.
+        for prefix in ["/private/tmp", "/private/var", "/private/etc"]
+        where path == prefix || path.hasPrefix(prefix + "/") {
+            path.removeFirst("/private".count)
+        }
+        return path
+    }
+    static func same(_ a: URL) -> (URL) -> Bool { { key($0) == key(a) } }
+
+    /// The user's own home folder. (Under the sandbox `NSHomeDirectory()` is the app's container.)
+    static let home: String = {
+        if let entry = getpwuid(getuid()), let dir = entry.pointee.pw_dir { return String(cString: dir) }
+        return NSHomeDirectory()
+    }()
+
+    /// `~` and `~/…` against the real home folder.
+    static func expandingTilde(_ path: String) -> String {
+        if path == "~" { return home }
+        return path.hasPrefix("~/") ? home + path.dropFirst(1) : path
+    }
+}
+
+/// A text file read from disk, with the encoding and date needed to save it back faithfully.
+nonisolated struct LoadedFile {
+    let text: String
+    let encoding: String.Encoding
+    let modified: Date?
+
+    /// Largest file Hashtag will load (a 50 MB Markdown file is already far past readable).
+    static let sizeLimit = 50_000_000
+
+    enum Failure: LocalizedError {
+        case binary(String), unreadable(String), tooLarge(String), notAFile(String)
+        var errorDescription: String? {
+            switch self {
+            case .tooLarge(let name): "“\(name)” is over 50 MB, too large for Hashtag to open."
+            case .notAFile(let name): "“\(name)” isn’t an ordinary file, so Hashtag can’t show it."
+            case .binary(let name): "“\(name)” isn’t a text file, so Hashtag can’t show it."
+            case .unreadable(let name): "Hashtag couldn’t read “\(name)”."
+            }
+        }
+    }
+
+    /// An ordinary file within the size limit.
+    static func isReadable(_ url: URL) -> Bool {
+        guard let v = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]) else { return false }
+        return v.isRegularFile == true && (v.fileSize ?? 0) <= sizeLimit
+    }
+
+    /// The first `limit` bytes as text, for previews (never the whole file).
+    static func readStart(_ url: URL, limit: Int = 16_384) -> String? {
+        guard isReadable(url), let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: limit), !data.prefix(4096).contains(0) else { return nil }
+        // Lenient decode: the cut can land inside a character.
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func modificationDate(_ url: URL) -> Date? {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    }
+
+    static func read(_ url: URL) throws -> LoadedFile {
+        let name = url.lastPathComponent
+        // Never read devices, pipes or sockets (/dev/zero never ends), or something enormous.
+        guard let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]) else {
+            throw Failure.unreadable(name)
+        }
+        guard values.isRegularFile == true else { throw Failure.notAFile(name) }
+        guard (values.fileSize ?? 0) <= sizeLimit else { throw Failure.tooLarge(name) }
+        guard let data = try? Data(contentsOf: url) else { throw Failure.unreadable(name) }
+        let modified = modificationDate(url)
+        // UTF-16/32 files start with a byte-order mark; let Foundation detect those.
+        let bom = data.prefix(4)
+        if bom.starts(with: [0xFF, 0xFE]) || bom.starts(with: [0xFE, 0xFF]) {
+            var used: String.Encoding = .utf16
+            if let text = try? String(contentsOf: url, usedEncoding: &used) {
+                return LoadedFile(text: text, encoding: used, modified: modified)
+            }
+        }
+        // A NUL byte in the first 8 KB means binary (PDF, image, archive…), not text.
+        if data.prefix(8192).contains(0) { throw Failure.binary(name) }
+        if let text = String(data: data, encoding: .utf8) {
+            return LoadedFile(text: text, encoding: .utf8, modified: modified)
+        }
+        // Legacy 8-bit text (Windows-1252 is a superset of Latin-1 for printable text).
+        if let text = String(data: data, encoding: .windowsCP1252) {
+            return LoadedFile(text: text, encoding: .windowsCP1252, modified: modified)
+        }
+        throw Failure.unreadable(name)
+    }
+}
+
+nonisolated enum Markdown {
+    static let extensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mkdn", "mdx", "mdwn"]
+    static func isMarkdown(_ url: URL) -> Bool { extensions.contains(url.pathExtension.lowercased()) }
+    static func isMarkdown(path: String) -> Bool { extensions.contains((path as NSString).pathExtension.lowercased()) }
+}
+
+/// One entry in the folder tree. Folders are kept only if they contain Markdown somewhere below.
+nonisolated struct FileNode: Identifiable, Hashable, Sendable {
+    let url: URL
+    let children: [FileNode]?
+    var id: URL { url }
+    var name: String { url.lastPathComponent }
+    var isFolder: Bool { children != nil }
+
+    static let skipped: Set<String> = ["node_modules", "DerivedData", "build", "dist", ".build", "Pods", "vendor"]
+
+    /// Scans for Markdown, looking at no more than 30,000 entries; `truncated` says it stopped early.
+    nonisolated static func scan(_ root: URL) -> (nodes: [FileNode], truncated: Bool) {
+        var budget = 30_000
+        let nodes = scan(root, depth: 0, budget: &budget)
+        return (nodes, budget <= 0)
+    }
+
+    private nonisolated static func scan(_ dir: URL, depth: Int, budget: inout Int) -> [FileNode] {
+        guard depth < 14, budget > 0, !Task.isCancelled,
+              let items = try? FileManager.default.contentsOfDirectory(
+                at: dir, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
+                options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        else { return [] }
+        var folders: [FileNode] = []
+        var files: [FileNode] = []
+        for url in items {
+            budget -= 1
+            if budget <= 0 { break }
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+            if values?.isDirectory == true {
+                if values?.isPackage == true || skipped.contains(url.lastPathComponent) { continue }
+                let kids = scan(url, depth: depth + 1, budget: &budget)
+                if !kids.isEmpty { folders.append(FileNode(url: url, children: kids)) }
+            } else if Markdown.isMarkdown(url) {
+                files.append(FileNode(url: url, children: nil))
+            }
+        }
+        let order: (FileNode, FileNode) -> Bool = {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+        return folders.sorted(by: order) + files.sorted(by: order)
+    }
+
+    static func flatten(_ nodes: [FileNode]) -> [URL] {
+        nodes.flatMap { $0.children.map(flatten) ?? [$0.url] }
+    }
+}
+
+nonisolated struct SearchHit: Identifiable, Hashable, Sendable {
+    let line: Int
+    let text: String
+    var id: Int { line }
+}
+
+nonisolated struct SearchFileResult: Identifiable, Sendable {
+    let url: URL
+    let hits: [SearchHit]
+    var id: URL { url }
+}
+
+enum FolderSearch {
+    /// Case-insensitive line search across files. Runs off the main thread.
+    @concurrent
+    nonisolated static func run(_ query: String, in files: [URL]) async -> [SearchFileResult] {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        guard !needle.isEmpty else { return [] }
+        var results: [SearchFileResult] = []
+        var total = 0
+        for url in files {
+            if Task.isCancelled || total > 2000 { break }
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            let nameMatch = url.lastPathComponent.localizedCaseInsensitiveContains(needle)
+            // One pass over the whole file first; most files won't match at all.
+            guard nameMatch || text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil else { continue }
+            var hits: [SearchHit] = []
+            var lineNo = 0
+            text.enumerateLines { line, stop in
+                lineNo += 1
+                if line.localizedCaseInsensitiveContains(needle) {
+                    hits.append(SearchHit(line: lineNo, text: String(line.trimmingCharacters(in: .whitespaces).prefix(160))))
+                    if hits.count >= 50 { stop = true }
+                }
+            }
+            if !hits.isEmpty || nameMatch {
+                results.append(SearchFileResult(url: url, hits: hits))
+                total += hits.count
+            }
+        }
+        return results
+    }
+}
+
+/// Watches a folder tree with FSEvents (file-level events), delivering changes on the main queue.
+final class FolderWatcher {
+    struct Event {
+        let path: String
+        let isDirectory: Bool
+        /// Created, removed or renamed (which is also how an atomic save looks), not just written to.
+        let structural: Bool
+    }
+
+    nonisolated(unsafe) private var stream: FSEventStreamRef?
+    fileprivate let handler: ([Event]) -> Void
+
+    init(url: URL, handler: @escaping ([Event]) -> Void) {
+        self.handler = handler
+        var context = FSEventStreamContext(
+            version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
+            retain: nil, release: nil, copyDescription: nil)
+        let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes)
+        guard let stream = FSEventStreamCreate(
+            nil, folderWatcherCallback, &context, [url.path] as CFArray,
+            FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.3, flags)
+        else { return }
+        self.stream = stream
+        FSEventStreamSetDispatchQueue(stream, .main)
+        FSEventStreamStart(stream)
+    }
+
+    func stop() {
+        guard let stream else { return }
+        FSEventStreamStop(stream)
+        FSEventStreamInvalidate(stream)
+        FSEventStreamRelease(stream)
+        self.stream = nil
+    }
+
+    isolated deinit { stop() }
+}
+
+private nonisolated func folderWatcherCallback(
+    _ stream: ConstFSEventStreamRef, _ info: UnsafeMutableRawPointer?, _ count: Int,
+    _ paths: UnsafeMutableRawPointer, _ flags: UnsafePointer<FSEventStreamEventFlags>,
+    _ ids: UnsafePointer<FSEventStreamEventId>
+) {
+    guard let info else { return }
+    let list = (Unmanaged<CFArray>.fromOpaque(paths).takeUnretainedValue() as? [String]) ?? []
+    let dirFlags = FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsDir | kFSEventStreamEventFlagMustScanSubDirs
+        | kFSEventStreamEventFlagRootChanged)
+    let structuralFlags = FSEventStreamEventFlags(kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRemoved
+        | kFSEventStreamEventFlagItemRenamed)
+    let events = list.enumerated().map { index, path in
+        FolderWatcher.Event(path: path, isDirectory: index < count && flags[index] & dirFlags != 0,
+                            structural: index >= count || flags[index] & structuralFlags != 0)
+    }
+    // The stream is scheduled on the main queue, so we are already on the main actor.
+    nonisolated(unsafe) let pointer = info
+    MainActor.assumeIsolated {
+        let watcher = Unmanaged<FolderWatcher>.fromOpaque(pointer).takeUnretainedValue()
+        watcher.handler(events)
+    }
+}
+
+/// Watches one file with a kqueue vnode source. Editors and agents often save by writing a new file
+/// and renaming it over the old one, so after a rename or delete the watch re-attaches to the path.
+final class FileWatcher {
+    private let url: URL
+    private let handler: () -> Void
+    private var source: DispatchSourceFileSystemObject?
+    private var retry: Task<Void, Never>?
+
+    init(url: URL, handler: @escaping () -> Void) {
+        self.url = url.resolvingSymlinksInPath()
+        self.handler = handler
+        attach()
+    }
+
+    private func attach() {
+        let fd = Darwin.open(url.path, O_EVTONLY)
+        guard fd >= 0 else {
+            // Gone for now (mid-rename, or deleted): look again shortly.
+            retry = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(300))
+                guard let self, !Task.isCancelled else { return }
+                self.handler()
+                self.attach()
+            }
+            return
+        }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd, eventMask: [.write, .extend, .delete, .rename, .attrib], queue: .main)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let source = self.source else { return }
+                let event = source.data
+                self.handler()
+                if event.contains(.delete) || event.contains(.rename) {
+                    source.cancel()
+                    self.source = nil
+                    self.attach()
+                }
+            }
+        }
+        source.setCancelHandler { close(fd) }
+        self.source = source
+        source.resume()
+    }
+
+    func stop() {
+        retry?.cancel()
+        source?.cancel()
+        source = nil
+    }
+
+    isolated deinit { stop() }
+}
+
+/// Recently opened files and folders.
+/// Where each file was last read (its top source line), so it reopens there. Kept in memory and
+/// written to UserDefaults after a pause; the 300 most recent files are remembered.
+enum ScrollMemory {
+    private static let key = "scrollPositions"
+    private static var lines: [String: Int] = UserDefaults.standard.dictionary(forKey: key) as? [String: Int] ?? [:]
+    private static var order: [String] = UserDefaults.standard.stringArray(forKey: key + ".order") ?? []
+    private static var flush: Task<Void, Never>?
+
+    static func line(for url: URL) -> Int? { lines[Paths.key(url)] }
+
+    static func remember(_ line: Int, for url: URL) {
+        let k = Paths.key(url)
+        guard lines[k] != line else { return }
+        lines[k] = line
+        order.removeAll { $0 == k }
+        order.append(k)
+        while order.count > 300 { lines[order.removeFirst()] = nil }
+        flush?.cancel()
+        flush = Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            save()
+        }
+    }
+
+    static func save() {
+        UserDefaults.standard.set(lines, forKey: key)
+        UserDefaults.standard.set(order, forKey: key + ".order")
+    }
+}
+
+/// Recently opened files and folders. Cached and observable, so the Open Recent menu and the
+/// Welcome screen don't hit the disk every time they draw; missing files are pruned when the app
+/// becomes active.
+@Observable
+final class Recents {
+    static let shared = Recents()
+    private static let key = "recents"
+    private(set) var urls: [URL] = []
+
+    private init() {
+        refresh()
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in MainActor.assumeIsolated { Recents.shared.refresh() } }
+    }
+
+    func refresh() {
+        let list = (UserDefaults.standard.stringArray(forKey: Self.key) ?? [])
+            .map { URL(filePath: $0) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        if list != urls { urls = list }
+    }
+
+    static var urls: [URL] { shared.urls }
+
+    /// Menu title: downloaded documents say where they came from (there are many README.md files).
+    static func label(for url: URL) -> String {
+        RemoteDocs.place(ofLocal: url).map { "\(url.lastPathComponent) — \($0)" } ?? url.lastPathComponent
+    }
+
+    static func add(_ url: URL) {
+        var list = UserDefaults.standard.stringArray(forKey: key) ?? []
+        list.removeAll { $0 == url.path }
+        list.insert(url.path, at: 0)
+        UserDefaults.standard.set(Array(list.prefix(12)), forKey: key)
+        shared.refresh()
+    }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: key)
+        shared.refresh()
+    }
+}

@@ -1,0 +1,49 @@
+# Release notes
+
+## 1.0.0 (unreleased)
+
+The first version.
+
+### Reading
+- CommonMark and GitHub Flavored Markdown, with footnotes, alerts and front matter shown as a card.
+- Coloured code blocks with a Copy button, Mermaid diagrams, KaTeX maths.
+- Reading time and word count, a progress bar, collapsible sections, hover previews of linked files, an image viewer.
+- A picture that isn't loaded shows a labelled placeholder that says why.
+- Files reopen where you left off.
+- Light and dark appearance, three fonts, text size, line width, Focus Mode.
+- Live reload when a file changes on disk; a banner instead of an overwrite if you have unsaved edits.
+
+### Finding your way
+- ⌘K: jump to any file or heading in the folder.
+- Find in the document and search across the folder.
+- Contents outline, back and forward, links between Markdown files.
+
+### Organising
+- Sidebar with Files, Contents, Tags, Link Check and Search.
+- Favourites and recent files per folder.
+- Link Check lists dead links, missing images and `#section` links that match no heading.
+- A graph of how the files in a folder link together, with scroll, pinch and keyboard zoom.
+
+### Opening from anywhere
+- Open Location (⌘L) for GitHub, GitLab, gists and any Markdown link.
+- Share menu extension, a Services item, and Quick Look previews in Finder.
+- `hashtag://` links for scripts and agents.
+
+### Editing and sharing
+- Edit and Split views with Markdown colouring; saves keep the file's encoding and symlinks.
+- Export to PDF and HTML, print.
+- Copy As: rich text, plain text, Markdown, or a link to the section you're reading, from the page or the editor.
+- A downloaded document you've edited is never overwritten or cleared without asking.
+
+### Safety
+- Documents can't run script, navigate or launch programs.
+- Web fetches are https-only, public hosts only, size-capped and quarantined; links from outside ask first.
+- Runs in the App Store sandbox: it reads only the files and folders you give it, remembers them between launches, and asks with an Open panel for anywhere else.
+- An option to stop remote images loading, enforced by WebKit itself; pictures over plain `http` never load.
+- HTML inside a document keeps simple styling only, and can't cover the page or fetch pictures through styles.
+- Links to text files open in your text editor; links to programs are only ever shown in Finder.
+- Copy As carries words and structure only: no pictures, no text the document hides outright, no addresses on your own Mac or network.
+- The guide, release notes and licences that come with the app open for reading only.
+
+### Accessibility
+- Keyboard access throughout, including the graph and image viewer; VoiceOver labels; Reduce Motion is respected.

@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+.env
+.env.local
+web/node_modules/
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+
+# The author's own working notes and demo script: kept on their machine, not published.
+.claude/
+scripts/deploy-air.sh
