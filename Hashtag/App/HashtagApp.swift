@@ -44,15 +44,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.servicesProvider = services
         NSUpdateDynamicServices()
 
-        // Files opened from Finder arrive around launch; only restore if none did.
+        // Files opened from Finder arrive around launch; only restore if none did. After an
+        // update, What's New comes up in front of whatever opened.
         DispatchQueue.main.async {
+            let updated = AppController.shared.noteLaunchedVersion()
             if AppController.shared.controllers.isEmpty { AppController.shared.restoreOrWelcome() } else { AppController.shared.markIntroduced() }
+            if updated { DispatchQueue.main.async { WhatsNewWindowController.shared.show() } }
         }
         #if DEBUG
         DebugSnapshot.scheduleIfRequested()
         DebugSnapshot.captureSettingsIfRequested()
         DebugSnapshot.checkMenusIfRequested()
         DebugSnapshot.captureAboutIfRequested()
+        DebugSnapshot.captureWhatsNewIfRequested()
         #endif
     }
 
@@ -175,6 +179,9 @@ struct HashtagCommands: Commands {
             Button("Hashtag Guide") { ProjectLinks.show(.guide) }
                 .keyboardShortcut("?")
             Button("Sample Folder") { ProjectLinks.showSampleFolder() }
+            Button("What’s New in Hashtag") {
+                if !WhatsNewWindowController.shared.show() { ProjectLinks.show(.releaseNotes) }
+            }
             Button("Release Notes") { ProjectLinks.show(.releaseNotes) }
             Divider()
             Button("Feedback on GitHub") { NSWorkspace.shared.open(ProjectLinks.issues) }
