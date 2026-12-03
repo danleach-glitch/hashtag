@@ -658,7 +658,8 @@ struct GraphView: View {
                 let wasDragging = held != nil
                 if !moved {
                     // A click on a file opens it; a click on the background lets go of the selection.
-                    if model.dragging != nil { open(model.dragging) } else { selected = nil }
+                    // (Either way the selection goes: the arrow keys then start from the open file.)
+                    if model.dragging != nil { selected = nil; open(model.dragging) } else { selected = nil }
                 } else if !wasDragging {
                     NSCursor.arrow.set()
                 }

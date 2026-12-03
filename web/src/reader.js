@@ -1348,16 +1348,21 @@ function selectionMarkdown() {
     const taken = part.cloneContents();
     return taken.textContent.trim() !== "" || !!taken.querySelector("img, svg, hr, input, video, audio");
   };
-  let first = null, next = null;
+  let first = null, next = null, last = null;
   for (const block of blocks) {
-    if (startsBefore(block, range.startContainer, range.startOffset)) { first = block; continue; }
-    if (startsBefore(block, range.endContainer, range.endOffset) && reaches(block)) continue;
+    if (startsBefore(block, range.startContainer, range.startOffset)) { first = last = block; continue; }
+    if (startsBefore(block, range.endContainer, range.endOffset) && reaches(block)) { last = block; continue; }
     // The first block after the selection, as long as it is written after where it starts.
     if (Number(block.dataset.line) > (first ? Number(first.dataset.line) : -1)) { next = block; break; }
   }
   const lines = lastMarkdown.split("\n");
   const from = first ? Number(first.dataset.line) : 0;
-  const to = next ? Number(next.dataset.line) : lines.length;
+  // Footnotes written after the last block selected (usually all of them, at the bottom of the
+  // file) end the copy too, though they aren't among the blocks above.
+  const lastLine = last ? Number(last.dataset.line) : -1;
+  const notesAfter = inNotes ? [] : [...el.querySelectorAll(".footnotes [data-line]")]
+    .map((b) => Number(b.dataset.line)).filter((line) => line > lastLine);
+  const to = Math.min(next ? Number(next.dataset.line) : lines.length, ...notesAfter);
   const source = lines.slice(from, Math.max(to, from + 1)).join("\n").replace(/\s+$/, "");
   // Inside one block: the selected words themselves, when the source has them just once.
   const words = selection.toString().trim();

@@ -1723,6 +1723,26 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
         #expect(got["styled"] == "Last para *line* one\nline two")
         #expect(got["toEnd"] == "Last para *line* one\nline two\n\n![pic](p.png)")
         #expect(got["note"] == "The")
+        // Definitions at the bottom of the file, the usual place, stay out of a copy of the last
+        // paragraphs; one written between the paragraphs selected is part of their source.
+        let bottom = try #require(try await ReaderPage.shared.render("Para one.\n\nPara *two*[^1].\n\n[^1]: The note.\n[^2]: Another.\n", then: """
+            const ps = document.querySelectorAll('#content > p');
+            const r = document.createRange(); r.setStart(ps[0].firstChild, 0); r.setEnd(ps[1].lastChild, 1);
+            getSelection().removeAllRanges(); getSelection().addRange(r);
+            const copied = window.hashtag.selectionMarkdown();
+            getSelection().removeAllRanges();
+            return copied;
+            """) as? String)
+        #expect(bottom == "Para one.\n\nPara *two*[^1].")
+        let between = try #require(try await ReaderPage.shared.render("One[^1].\n\n[^1]: The note.\n\nThree *x*.\n\nFour.\n", then: """
+            const ps = [...document.querySelectorAll('#content > p')];
+            const r = document.createRange(); r.setStart(ps[0].firstChild, 0); r.setEnd(ps[1].lastChild, 1);
+            getSelection().removeAllRanges(); getSelection().addRange(r);
+            const copied = window.hashtag.selectionMarkdown();
+            getSelection().removeAllRanges();
+            return copied;
+            """) as? String)
+        #expect(between == "One[^1].\n\n[^1]: The note.\n\nThree *x*.")
     }
 
     /// Export as HTML the whole way, page and app together: a picture beside the document goes
