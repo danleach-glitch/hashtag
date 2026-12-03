@@ -1,0 +1,28 @@
+name: Suggest a feature
+description: A concrete change or addition you'd like to see.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Still a loose idea, or want to see what others think first? Start a conversation in [Ideas](https://github.com/danleach-glitch/hashtag/discussions/categories/ideas) instead.
+        Hashtag aims to stay light and fast, and reading comes first, so not every good idea will fit. Telling us the problem behind it helps most.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you're trying to do
+      description: The task or annoyance behind the request.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you picture it working. Sketches and screenshots of other apps are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What you do now
+      description: Any workaround, or another app you use for this.

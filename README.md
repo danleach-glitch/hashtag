@@ -61,6 +61,13 @@ A Markdown file is treated as untrusted input: nothing in a document can run scr
 
 It runs in the App Store sandbox: it reads only the files and folders you open or allow, remembers them between launches, and asks with an Open panel for anywhere else.
 
+## Feedback and help
+
+- **Something wrong?** [Report a problem](https://github.com/danleach-glitch/hashtag/issues/new/choose) (in the app: Help → Report a Problem).
+- **An idea or a question?** Start a [discussion](https://github.com/danleach-glitch/hashtag/discussions). Ideas that take shape become issues.
+- **A security problem?** Report it privately: see [SECURITY.md](SECURITY.md).
+- **Want to help build it?** See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Build
 
 Needs Xcode 26, Node 22 or later and XcodeGen.

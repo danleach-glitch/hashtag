@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ideas and questions
+    url: https://github.com/danleach-glitch/hashtag/discussions
+    about: Ask how to do something, share how you use Hashtag, or talk through an idea.
+  - name: Report a security problem
+    url: https://github.com/danleach-glitch/hashtag/security/advisories/new
+    about: Privately, so it can be fixed before it's public.
+  - name: Read the guide
+    url: https://github.com/danleach-glitch/hashtag/blob/main/docs/Guide.md
+    about: Everything Hashtag does, and how.
