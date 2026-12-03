@@ -123,6 +123,9 @@ final class GraphModel {
     @ObservationIgnored private(set) var neighbours: [Set<Int>] = []
     @ObservationIgnored private var heat = 1.0
     @ObservationIgnored var dragging: Int? { didSet { updateSettled() } }
+    /// Files you have dragged somewhere: they stay where they were dropped (by key, so a new
+    /// layout of the same folder keeps them).
+    @ObservationIgnored private(set) var pinned: Set<String> = []
     private(set) var settled = true
     /// Files in the folder, of which `nodes.count` are drawn.
     private(set) var total = 0
@@ -238,7 +241,7 @@ final class GraphModel {
             force[a].dx += dx / d * f; force[a].dy += dy / d * f
             force[b].dx -= dx / d * f; force[b].dy -= dy / d * f
         }
-        for i in 0..<n where i != dragging {
+        for i in 0..<n where i != dragging && !pinned.contains(nodes[i].key) {
             // Gentle pull to the middle keeps unlinked files from drifting off.
             force[i].dx -= nodes[i].p.x * 0.012
             force[i].dy -= nodes[i].p.y * 0.012
@@ -255,6 +258,18 @@ final class GraphModel {
         nodes[i].p = p
         nodes[i].v = .zero
         reheat()
+    }
+
+    /// Let go of a dragged file: it stays where it was dropped, and the rest stop where they are
+    /// rather than drifting on after the pointer has stopped.
+    func drop(_ i: Int) {
+        guard nodes.indices.contains(i) else { return }
+        pinned.insert(nodes[i].key)
+        nodes[i].v = .zero
+        heat = 0
+        for j in nodes.indices { nodes[j].v = .zero }
+        updateSettled()
+        revision += 1
     }
 
     var bounds: CGRect {
@@ -402,6 +417,7 @@ struct GraphView: View {
             guard !pressing else { return }
             DispatchQueue.main.async {
                 guard !pressing, dragStart != nil else { return }
+                if let held = model.dragging { model.drop(held) }
                 model.dragging = nil
                 dragStart = nil
                 gestureBase = nil
@@ -568,9 +584,13 @@ struct GraphView: View {
     private func fit(_ size: CGSize) -> (scale: CGFloat, offset: CGPoint) {
         // A fit worked out for another window size (the window is still opening, or was resized) is stale.
         if let fitted, fitted.size == size { return (fitted.scale, fitted.offset) }
-        let b = model.bounds.insetBy(dx: -70, dy: -40)
-        let scale = min(size.width / max(b.width, 1), size.height / max(b.height, 1), 1.8)
-        let offset = CGPoint(x: size.width / 2 - b.midX * scale, y: size.height / 2 - b.midY * scale)
+        // Room for labels at the sides, the title bar above, and labels and the footer below,
+        // in points on screen, so a small folder fills the window as well as a big one.
+        let b = model.bounds
+        let left: CGFloat = 70, right: CGFloat = 70, top: CGFloat = 44, bottom: CGFloat = 64
+        let width = max(size.width - left - right, 40), height = max(size.height - top - bottom, 40)
+        let scale = min(width / max(b.width, 1), height / max(b.height, 1), Self.fitLimit)
+        let offset = CGPoint(x: left + width / 2 - b.midX * scale, y: top + height / 2 - b.midY * scale)
         return (scale, offset)
     }
 
@@ -578,7 +598,13 @@ struct GraphView: View {
         CGPoint(x: p.x * f.scale + f.offset.x, y: p.y * f.scale + f.offset.y)
     }
 
-    private func radius(_ node: GraphModel.Node) -> CGFloat { 5 + min(CGFloat(node.degree), 8) * 1.4 }
+    /// Zoom to Fit goes no closer than this: two or three files don't need to be drawn huge.
+    static let fitLimit: CGFloat = 3
+
+    /// A file's dot on screen: bigger the more it links, and growing with the zoom only so far.
+    private func radius(_ node: GraphModel.Node, scale: CGFloat) -> CGFloat {
+        (5 + min(CGFloat(node.degree), 8) * 1.4) * min(max(scale, 0.6), 1.6)
+    }
 
     private func hit(_ point: CGPoint) -> Int? {
         let f = fit(size)
@@ -586,7 +612,7 @@ struct GraphView: View {
         for (i, node) in model.nodes.enumerated() {
             let p = toView(node.p, f)
             let d = hypot(p.x - point.x, p.y - point.y)
-            if d <= radius(node) * f.scale + 6, d < (best?.1 ?? .infinity) { best = (i, d) }
+            if d <= radius(node, scale: f.scale) + 6, d < (best?.1 ?? .infinity) { best = (i, d) }
         }
         return best?.0
     }
@@ -617,19 +643,20 @@ struct GraphView: View {
             }
             .onEnded { value in
                 let moved = hypot(value.translation.width, value.translation.height) > 3
-                let wasDragging = model.dragging != nil
+                let held = model.dragging
+                let wasDragging = held != nil
                 if !moved {
                     // A click on a file opens it; a click on the background lets go of the selection.
-                    if model.dragging != nil { open(model.dragging) } else { selected = nil }
+                    // (The file clicked becomes the selection, so the arrow keys go on from it.)
+                    if let i = model.dragging { selected = i; open(i) } else { selected = nil }
                 } else if !wasDragging {
                     NSCursor.arrow.set()
                 }
+                // A file let go of stays where it is dropped, and nothing else keeps moving.
+                if moved, let held { model.drop(held) }
                 model.dragging = nil
                 dragStart = nil
                 gestureBase = nil
-                // The fit stays as it was: the picture doesn't jump when you let go. With Reduce Motion
-                // the layout finishes at once instead of easing into place.
-                if moved, wasDragging { if reduceMotion { model.settleNow() } else { model.reheat() } }
                 model.touch()
             }
     }
@@ -665,7 +692,7 @@ struct GraphView: View {
         let showAllLabels = nodes.count <= 60
         for (i, node) in nodes.enumerated() {
             let p = toView(node.p, f)
-            let r = radius(node) * max(f.scale, 0.6)
+            let r = radius(node, scale: f.scale)
             let rect = CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)
             let isCurrent = i == current
             let emphasised = isCurrent || i == hovered || i == selected
@@ -673,7 +700,8 @@ struct GraphView: View {
             let fill: Color = isCurrent ? accent : near.contains(i) && focus != nil ? accent.opacity(0.55)
                 : .secondary.opacity(faded ? 0.18 : 0.45)
             context.fill(Path(ellipseIn: rect), with: .color(fill))
-            if emphasised {
+            // The open file is told by its fill; a ring marks only the selection and the pointer.
+            if i == hovered || i == selected {
                 context.stroke(Path(ellipseIn: rect.insetBy(dx: -3, dy: -3)),
                                with: .color(i == selected ? Color.primary.opacity(0.7) : accent.opacity(0.5)), lineWidth: 2)
             }

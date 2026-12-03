@@ -1153,12 +1153,16 @@ final class Workspace {
         }
     }
 
-    /// The Markdown source: what's selected in the editor, or else the whole document.
+    /// The Markdown source: what's selected in the editor or the page, or else the whole document.
     func copyMarkdown() {
-        let selection = editorSelection
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(selection ?? text, forType: .string)
-        flash(selection == nil ? "Copied the document as Markdown" : "Copied the selection as Markdown")
+        let put = { [self] (selection: String?) in
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(selection ?? text, forType: .string)
+            flash(selection == nil ? "Copied the document as Markdown" : "Copied the selection as Markdown")
+        }
+        if let selection = editorSelection { return put(selection) }
+        guard mode != .edit, let renderer = rendererIfLoaded else { return put(nil) }
+        Task { put(await renderer.selectionMarkdown()) }
     }
 
     /// A link that opens this document at the section being read: the web page for a download,

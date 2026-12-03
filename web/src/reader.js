@@ -44,19 +44,22 @@ const slugify = makeSlugger(slugCounts);
 const OWN = [...crypto.getRandomValues(new Uint32Array(4))].map((n) => n.toString(36)).join("");
 const OWN_ATTR = ` data-own="${OWN}"`;
 
+// Maths is written out as its TeX in a card of the reader's own, typeset later (enhance).
+const TEX = {
+  delimiters: "all",
+  mathFence: true,
+  render: (content, displayMode) => displayMode
+    ? `<div${OWN_ATTR} class="math math-display" data-tex="${escapeHTML(content)}">${escapeHTML(content)}</div>`
+    : `<span${OWN_ATTR} class="math math-inline" data-tex="${escapeHTML(content)}">${escapeHTML(content)}</span>`,
+};
+
 const md = new MarkdownIt({ html: true, linkify: true, typographer: true })
   .use(footnote)
   .use(taskLists, { enabled: false, label: true })
   .use(frontMatter, (fm) => { frontMatterRaw = fm; })
   .use(anchor, { slugify, tabIndex: false })
   .use(alert)
-  .use(tex, {
-    delimiters: "all",
-    mathFence: true,
-    render: (content, displayMode) => displayMode
-      ? `<div${OWN_ATTR} class="math math-display" data-tex="${escapeHTML(content)}">${escapeHTML(content)}</div>`
-      : `<span${OWN_ATTR} class="math math-inline" data-tex="${escapeHTML(content)}">${escapeHTML(content)}</span>`,
-  });
+  .use(tex, TEX);
 
 // Link previews use their own instance, so peeking never disturbs the open document's heading ids
 // or front matter.
@@ -64,11 +67,12 @@ const mdPeek = new MarkdownIt({ html: true, linkify: true, typographer: true })
   .use(footnote)
   .use(taskLists, { enabled: false, label: true })
   .use(frontMatter, () => {})
-  .use(alert);
+  .use(alert)
+  .use(tex, TEX);
 
 // Source line numbers on block elements, for editor ↔ preview scroll sync.
 for (const rule of ["paragraph_open", "heading_open", "blockquote_open", "bullet_list_open",
-  "ordered_list_open", "table_open", "hr", "html_block"]) {
+  "ordered_list_open", "list_item_open", "table_open", "hr", "html_block"]) {
   const orig = md.renderer.rules[rule];
   md.renderer.rules[rule] = (tokens, idx, options, env, self) => {
     if (tokens[idx].map) tokens[idx].attrSet("data-line", String(tokens[idx].map[0]));
@@ -168,18 +172,9 @@ async function enhance(root, gen) {
 
   const maths = root.querySelectorAll(".math:not(.done)");
   if (maths.length) {
-    loadCSS("hashtag-app:///web/katex/katex.min.css");
-    await loadScript("hashtag-app:///web/katex/katex.min.js");
+    await loadKaTeX();
     if (gen !== renderGen) return;
-    maths.forEach((el) => {
-      const key = mathKey(el);
-      try {
-        window.katex.render(el.dataset.tex, el, {
-          displayMode: el.classList.contains("math-display"), throwOnError: false, output: "htmlAndMathml",
-        });
-        remember(key, el.innerHTML);
-      } catch (e) { el.classList.add("math-error"); el.title = String(e); }
-    });
+    typeset(maths);
   }
 
   const diagrams = root.querySelectorAll(".mermaid-block:not(.done)");
@@ -188,6 +183,24 @@ async function enhance(root, gen) {
     if (gen !== renderGen) return;
     await renderMermaid(diagrams, gen);
   }
+}
+
+function loadKaTeX() {
+  loadCSS("hashtag-app:///web/katex/katex.min.css");
+  return loadScript("hashtag-app:///web/katex/katex.min.js");
+}
+
+function typeset(maths) {
+  maths.forEach((el) => {
+    const key = mathKey(el);
+    try {
+      window.katex.render(el.dataset.tex, el, {
+        displayMode: el.classList.contains("math-display"), throwOnError: false, output: "htmlAndMathml",
+      });
+      el.classList.add("done");
+      remember(key, el.innerHTML);
+    } catch (e) { el.classList.add("math-error"); el.title = String(e); }
+  });
 }
 
 const mermaidThemeName = () => (currentTheme() === "dark" ? "dark" : "neutral");
@@ -203,6 +216,12 @@ async function renderMermaid(blocks, gen) {
       // Settings a diagram may not change for itself: Mermaid's own list, plus its style sheet.
       secure: ["secure", "securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "maxEdges", "themeCSS", "fontFamily", "altFontFamily"],
       fontFamily: css.getPropertyValue("--font-ui"),
+      // Mermaid's light theme shades a box's edge from one pale grey to another, close to the box
+      // itself, and its shadow is pale too: on a white page the boxes look flat. Darker greys
+      // (its own border colour) and a soft dark shadow keep the shading and make it show.
+      themeVariables: theme === "dark" ? {} : {
+        gradientStart: "#8f8f8f", gradientStop: "#bdbdbd", dropShadow: "drop-shadow(1px 2px 2px rgba(0, 0, 0, 0.16))",
+      },
     });
     mermaidTheme = theme;
   }
@@ -1046,6 +1065,7 @@ function showPeek({ id, title, markdown, baseURL, missing }) {
       try { img.src = new URL(img.getAttribute("src"), baseURL).href; } catch { img.remove(); }
     }
     template.content.querySelectorAll("a").forEach((a) => a.replaceWith(...a.childNodes));
+    applyCached(template.content);
     body.append(template.content);
   }
   card.append(body);
@@ -1054,6 +1074,17 @@ function showPeek({ id, title, markdown, baseURL, missing }) {
   peek.card = card;
   void card.offsetWidth;
   card.classList.add("open");
+  // Maths in the preview is typeset as on the page (diagrams stay as their source: a card is too
+  // small for them). The card may have gone by the time KaTeX has loaded.
+  const maths = body.querySelectorAll(".math:not(.done)");
+  if (maths.length) {
+    loadKaTeX().then(() => {
+      if (peek.card !== card) return;
+      typeset(maths);
+      card.classList.remove("above");
+      placePeek(card, peek.link);
+    }, () => {});
+  }
   // Esc closes the preview before anything else in the window.
   post({ type: "overlay", open: true });
 }
@@ -1106,6 +1137,21 @@ function cleanArticle() {
   return copy;
 }
 
+// Pictures on this Mac are named by their full address, which the app then reads and puts into
+// the exported file itself (Renderer.embedPictures), so the file shows them wherever it goes.
+// (The page can't read them itself: it may not fetch anything.)
+function nameLocalPictures(root) {
+  for (const img of root.querySelectorAll("img[src]")) {
+    const raw = img.getAttribute("src");
+    if (loadKind(raw) !== "local") continue;
+    let url;
+    try { url = new URL(raw, document.baseURI); } catch { continue; }
+    if (url.protocol !== "hashtag-file:") continue;
+    img.setAttribute("src", url.href);
+    img.removeAttribute("srcset");
+  }
+}
+
 // Standalone HTML for export: the rendered article plus the page's own styles inlined.
 function exportHTML(title) {
   const css = [...document.styleSheets].map((sheet) => {
@@ -1114,13 +1160,15 @@ function exportHTML(title) {
     // KATEX_VERSION is filled in by the build from the installed package.
     `url($1https://cdn.jsdelivr.net/npm/katex@${KATEX_VERSION}/dist/`);
   const root = document.documentElement;
+  const article = cleanArticle();
+  nameLocalPictures(article);
   return `<!DOCTYPE html>
 <html lang="en" data-theme="${currentTheme()}" data-width="${escapeHTML(root.dataset.width || "medium")}" data-font="${escapeHTML(root.dataset.font || "sans")}" style="--font-size:${escapeHTML(getComputedStyle(root).getPropertyValue("--font-size"))}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src * data:; media-src *; font-src https://cdn.jsdelivr.net data:">
 <title>${escapeHTML(title || "Document")}</title>
 <style>${css}</style></head>
-<body><main id="content" class="markdown">${cleanArticle().innerHTML}</main></body></html>`;
+<body><main id="content" class="markdown">${article.innerHTML}</main></body></html>`;
 }
 
 // What a copy may carry to another app: structure and words. Anything else is unwrapped (its text
@@ -1268,6 +1316,38 @@ function copyPayload(source) {
   return { html, text, selected };
 }
 
+// Copy As → Markdown from the page: the source of what is selected. Words picked out of one
+// block, written there just as they read, are copied as they are; otherwise the whole of every
+// block the selection touches (from the line the first begins on to the line the next block after
+// the selection begins on). Null when nothing in the document is selected.
+function selectionMarkdown() {
+  const selection = getSelection();
+  const el = article();
+  if (lastMarkdown === null || !selection.rangeCount || selection.isCollapsed || !el.contains(selection.anchorNode)) return null;
+  const range = selection.getRangeAt(0);
+  const blocks = [...el.querySelectorAll("[data-line]")];
+  const startsBefore = (block, node, offset) => {
+    const at = document.createRange();
+    at.setStart(node, offset);
+    return at.compareBoundaryPoints(Range.START_TO_START, rangeAt(block)) >= 0;
+  };
+  let first = null, next = null;
+  for (const block of blocks) {
+    if (startsBefore(block, range.startContainer, range.startOffset)) first = block;
+    else if (!startsBefore(block, range.endContainer, range.endOffset)) { next = block; break; }
+  }
+  const lines = lastMarkdown.split("\n");
+  const from = first ? Number(first.dataset.line) : 0;
+  const to = next ? Number(next.dataset.line) : lines.length;
+  const source = lines.slice(from, Math.max(to, from + 1)).join("\n").replace(/\s+$/, "");
+  // Inside one block: the selected words themselves, when the source has them just once.
+  const words = selection.toString().trim();
+  const innermost = first && blocks.filter((b) => b.contains(range.commonAncestorContainer)).pop();
+  if (words && innermost === first && source.split(words).length === 2) return words;
+  return source;
+}
+const rangeAt = (node) => { const r = document.createRange(); r.setStartBefore(node); return r; };
+
 window.hashtag = {
   render,
   setAppearance,
@@ -1279,6 +1359,7 @@ window.hashtag = {
   clearSearch: () => runSearch("", false),
   exportHTML,
   copyPayload,
+  selectionMarkdown,
   showPeek,
   closeOverlay: () => { closeLightbox(); closePeek(); },
   setAllFolds,

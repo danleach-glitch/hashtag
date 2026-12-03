@@ -1091,9 +1091,11 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
         #expect(got[0] == ["remote-blocked", "Image not found", "Image not loaded: the file is missing or couldn't be fetched"], "\(got)")
         #expect(got[1] == ["remote-blocked", "Chart", "Figure 2 · Image not loaded: the file is missing or couldn't be fetched"], "\(got)")
         #expect(got[2] == ["[Image]\n\nChart"], "\(got)")
-        // An exported page is the document, not this moment's failure: the pictures go out as written.
+        // An exported page is the document, not this moment's failure: the pictures go out as written,
+        // named by their full address for the app to put into the file (Renderer.embedPictures).
         let exported = got[3][0]
-        #expect(exported.contains("<img src=\"no-such-file.png\" alt=\"\">") && exported.contains("<img src=\"no-such-file-2.png\" alt=\"Chart\" title=\"Figure 2\">"), "\(exported)")
+        #expect(exported.contains("<img src=\"hashtag-file:///tmp/hashtag-test-doc/no-such-file.png\" alt=\"\">")
+                && exported.contains("<img src=\"hashtag-file:///tmp/hashtag-test-doc/no-such-file-2.png\" alt=\"Chart\" title=\"Figure 2\">"), "\(exported)")
         #expect(!exported.contains("remote-blocked") && !exported.contains("not loaded") && !exported.contains("data-noalt") && !exported.contains("data-unloaded"), "\(exported)")
     }
 
@@ -1406,6 +1408,40 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
             """) as? String
         #expect(shown == "open")
     }
+
+    /// A preview of a file with maths shows it typeset, as on the page, not as raw TeX.
+    @Test func aPreviewTypesetsItsMaths() async throws {
+        let shown = try await ReaderPage.shared.render("See [the maths](m.md).\n", then: """
+            const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+            document.querySelector('#content a').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+            await wait(600);
+            for (let id = 1; id <= 200 && !document.querySelector('body > .peek'); id++) {
+              window.hashtag.showPeek({ id, title: 'M', markdown: 'Inline $e^{i\\\\pi}$ and\\n\\n$$\\nx^2\\n$$\\n', baseURL: 'hashtag-file:///tmp/hashtag-test-doc/' });
+            }
+            const card = document.querySelector('body > .peek');
+            for (let i = 0; i < 100 && card && card.querySelectorAll('.katex').length < 2; i++) await wait(50);
+            const result = card ? `${card.querySelectorAll('.katex').length} ${card.querySelectorAll('.math:not(.done)').length}` : 'no card';
+            window.hashtag.closeOverlay();
+            return result;
+            """) as? String
+        #expect(shown == "2 0")
+    }
+
+    /// In light mode a diagram's boxes have an edge that shows against them: Mermaid's own light
+    /// theme shades it from one pale grey to another, close to the box's fill.
+    @Test func lightDiagramsHaveEdgesThatShow() async throws {
+        let stops = try await ReaderPage.shared.run("""
+            const root = document.documentElement, before = root.dataset.theme;
+            window.hashtag.setAppearance({ theme: 'light' });
+            await window.hashtag.render({ markdown: '```mermaid\\nflowchart LR\\n A --> B\\n```\\n', baseURL: 'hashtag-file:///tmp/hashtag-test-doc/', preserveScroll: false, docKey: '/tmp/light.md' });
+            const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+            for (let i = 0; i < 150 && !document.querySelector('.mermaid-block.done, .mermaid-error'); i++) await wait(100);
+            const found = [...document.querySelectorAll('.mermaid-block linearGradient stop')].map((s) => s.getAttribute('stop-color')).join(' ');
+            if (before) root.dataset.theme = before; else delete root.dataset.theme;
+            return found;
+            """) as? String
+        #expect(stops == "#8f8f8f #bdbdbd")
+    }
 }
 
 @MainActor @Suite(.serialized) struct ReaderCopy {
@@ -1616,6 +1652,54 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
         }
         _ = try await ReaderPage.shared.run("window.hashtag.setAllFolds(false)")
     }
+
+    /// Copy As → Markdown from the page copies the source of what is selected: words inside one
+    /// block as they are, otherwise every block the selection touches; nothing selected, null
+    /// (the app then copies the whole document).
+    @Test func markdownOfASelectionInThePage() async throws {
+        let markdown = "# Title\n\nSome **bold** words and plain words here.\n\n- one\n- two *em*\n- three\n\nLast paragraph.\n"
+        let json = try #require(try await ReaderPage.shared.render(markdown, then: """
+            const select = (startNode, start, endNode, end) => {
+              const r = document.createRange(); r.setStart(startNode, start); r.setEnd(endNode, end);
+              getSelection().removeAllRanges(); getSelection().addRange(r);
+              return window.hashtag.selectionMarkdown();
+            };
+            const p = document.querySelector('#content p');
+            const tail = p.lastChild;   // " words and plain words here."
+            const at = tail.data.indexOf('plain');
+            const lis = document.querySelectorAll('#content li');
+            const out = {
+              words: select(tail, at, tail, at + 'plain words'.length),
+              styled: select(p.firstChild, 0, tail, 4),
+              blocks: select(p.firstChild, 2, lis[0].firstChild, 2),
+              items: select(lis[1].firstChild, 0, lis[2].firstChild, 3),
+            };
+            getSelection().removeAllRanges();
+            out.none = window.hashtag.selectionMarkdown();
+            return JSON.stringify(out);
+            """) as? String)
+        let got = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        #expect(got["words"] as? String == "plain words")
+        #expect(got["styled"] as? String == "Some **bold** words and plain words here.")
+        #expect(got["blocks"] as? String == "Some **bold** words and plain words here.\n\n- one")
+        #expect(got["items"] as? String == "- two *em*\n- three")
+        #expect(got["none"] is NSNull)
+    }
+}
+
+/// An exported page carries the document's pictures inside it; one that can't be read is
+/// linked by its address on disk instead of being lost.
+@Test func exportedHTMLCarriesItsPictures() async throws {
+    let dir = try TempDir()
+    let png = dir.url.appending(path: "a b&c.png")
+    try Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]).write(to: png)
+    let missing = dir.url.appending(path: "gone.png")
+    let address = { (url: URL) in LocalSchemeHandler.url(forDirectory: url.deletingLastPathComponent()).absoluteString + url.lastPathComponent.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)! }
+    let html = "<p><img src=\"\(address(png).replacingOccurrences(of: "&", with: "&amp;"))\" alt=\"x\"><img src=\"\(address(missing))\"><img src=\"https://example.com/w.png\"></p>"
+    let out = await Renderer.embedPictures(html)
+    #expect(out.contains("<img src=\"data:image/png;base64,iVBORwECAw==\" alt=\"x\">"), "\(out)")
+    #expect(out.contains("<img src=\"file://\(missing.path)\">"), "\(out)")
+    #expect(out.contains("<img src=\"https://example.com/w.png\">") && !out.contains("hashtag-file:"), "\(out)")
 }
 
 
@@ -1859,4 +1943,33 @@ nonisolated final class ConnectionCounter: @unchecked Sendable {
     #expect(index.problems().map(\.target) == [])
     // The README's promise: three notes tagged "planning".
     #expect(index.tags.first { $0.tag == "planning" }?.files.count == 3)
+}
+
+/// A file dragged in the graph stays where it is dropped, and once it is let go nothing else
+/// keeps drifting: the picture is still the moment the pointer stops.
+@MainActor @Test func aDroppedFileInTheGraphStaysAndNothingDrifts() throws {
+    let dir = try TempDir()
+    let urls = try ["a", "b", "c", "d"].map { name in
+        try dir.file("\(name).md", "# \(name)\n\n[next](\(name == "d" ? "a" : String(UnicodeScalar(name.unicodeScalars.first!.value + 1)!)).md)")
+    }
+    let index = FolderIndex(files: try urls.map(FolderIndex.index))
+    let model = GraphModel()
+    model.load(index, links: index.edges(limit: GraphModel.nodeLimit))
+    #expect(model.nodes.count == 4 && model.edges.count == 4)
+    let spot = CGPoint(x: 400, y: -300)
+    model.dragging = 0
+    model.move(0, to: spot)
+    for _ in 0..<5 { model.step() }
+    #expect(!model.settled)
+    model.drop(0)
+    model.dragging = nil
+    #expect(model.settled)
+    let after = model.nodes.map(\.p)
+    for _ in 0..<50 { model.step() }
+    #expect(model.nodes.map(\.p) == after)
+    // Dragging another file sets the rest moving again, but the dropped one stays put.
+    model.dragging = 1
+    model.move(1, to: CGPoint(x: -200, y: 200))
+    for _ in 0..<100 { model.step() }
+    #expect(model.nodes[0].p == spot)
 }
