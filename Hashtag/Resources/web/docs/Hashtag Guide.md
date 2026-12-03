@@ -393,6 +393,14 @@ The roots are $x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$.
 
 Open with **Hashtag → Settings…** (⌘,).
 
+**General**
+
+| Setting | What it does |
+| --- | --- |
+| Default app | **Make Default** opens `.md` files in Hashtag from Finder |
+| Recent files | **Clear** empties File → Open Recent |
+| Downloads | How much space documents opened from the web use, and **Clear** (it asks before deleting any you've edited) |
+
 **Reading**
 
 | Setting | What it does |
@@ -411,14 +419,6 @@ Open with **Hashtag → Settings…** (⌘,).
 | Setting | What it does |
 | --- | --- |
 | Font size | The size of the text in Edit and Split |
-
-**General**
-
-| Setting | What it does |
-| --- | --- |
-| Default app | **Make Default** opens `.md` files in Hashtag from Finder |
-| Recent files | **Clear** empties File → Open Recent |
-| Downloads | How much space documents opened from the web use, and **Clear** (it asks before deleting any you've edited) |
 
 ## Privacy and safety
 
