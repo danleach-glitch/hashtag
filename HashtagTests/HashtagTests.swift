@@ -809,6 +809,17 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
 /// With the caches folder reached through a symlink, a file not yet downloaded is spelled the
 /// unresolved way (resolving a path stops when its last part is missing) and one that exists
 /// the resolved way. Both are in the cache.
+@Test func pathsInsideAFolderAreShownRelativeToItEvenThroughALink() {
+    // /tmp is a link to /private/tmp: a folder opened one way lists its files the other way.
+    let root = URL(filePath: "/tmp/hashtag-rel/Notes")
+    #expect(Paths.relative(URL(filePath: "/tmp/hashtag-rel/Notes/notes/a.md"), to: root) == "notes/a.md")
+    #expect(Paths.relative(URL(filePath: "/private/tmp/hashtag-rel/Notes/notes/a.md"), to: root) == "notes/a.md")
+    #expect(Paths.relative(URL(filePath: "/tmp/hashtag-rel/Notes/a.md"), to: URL(filePath: "/private/tmp/hashtag-rel/Notes/")) == "a.md")
+    // Only a real prefix counts: not a sibling that starts the same, nor the folder's name further in.
+    #expect(Paths.relative(URL(filePath: "/tmp/hashtag-rel/Notes2/a.md"), to: root) == nil)
+    #expect(Paths.relative(URL(filePath: "/elsewhere/tmp/hashtag-rel/Notes/a.md"), to: root) == nil)
+}
+
 @Test func aCachePathIsKnownThroughASymlinkBeforeItExists() throws {
     let dir = FileManager.default.temporaryDirectory.appending(path: "hashtag-link-\(UUID().uuidString)")
     let real = dir.appending(path: "real/Remote"), link = dir.appending(path: "link")
