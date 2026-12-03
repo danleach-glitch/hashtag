@@ -6,7 +6,7 @@ A light, fast Markdown reader and editor for macOS 26 and later. Built for readi
 
 **[Read the guide](docs/Guide.md)** for everything it does. In the app it's under Help → Hashtag Guide (⌘?). It opens by itself the first time you start Hashtag, and Help → Sample Folder has a few linked notes to try things on.
 
-![Hashtag showing a note with its front matter as a card, a table, and the folder's tags in the sidebar](docs/images/screenshot.png)
+![Hashtag in dark mode showing a roadmap note with a table and a Mermaid flowchart, with the folder in the sidebar](docs/images/screenshot.png)
 
 ## Get Hashtag
 
