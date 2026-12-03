@@ -186,6 +186,8 @@ final class Workspace {
     /// The index (or the folder's other files) changed since the last link check.
     @ObservationIgnored private var linksStale = false
     @ObservationIgnored private var firstPendingScan: Date?
+    /// A change arrived while an overdue scan was left to finish: scan once more when it does.
+    @ObservationIgnored private var rescanPending = false
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     /// The "Fetching…" line that `refreshTask` put in the banner, so cancelling can take it down.
     @ObservationIgnored private var fetchNotice: String?
@@ -744,7 +746,8 @@ final class Workspace {
         let now = Date()
         if treeTask == nil || firstPendingScan == nil { firstPendingScan = now }
         let overdue = !initial && now.timeIntervalSince(firstPendingScan ?? now) > 1.5
-        if overdue, treeTask != nil { return }
+        if overdue, treeTask != nil { rescanPending = true; return }
+        rescanPending = false
         treeTask?.cancel()
         treeTask = Task { [weak self] in
             if !initial { try? await Task.sleep(for: .milliseconds(250)) }
@@ -758,6 +761,7 @@ final class Workspace {
             if self.treeTruncated != result.truncated { self.treeTruncated = result.truncated }
             self.rebuildIndex()
             if initial && self.fileURL == nil { self.openDefaultFile() }
+            if self.rescanPending { self.refreshTree() }
         }
     }
 
