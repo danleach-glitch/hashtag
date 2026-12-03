@@ -20,6 +20,12 @@ Present: Amira, Jonah, Priya.
 - [ ] Write the beta invitation
 - [ ] Check every link in the docs (the **Link Check** tab does this in one go)
 
+## Launch checklist
+
+- [ ] Final check of the help pages
+- [ ] Screenshots for the store listing
+- [ ] Announcement written and scheduled
+
 ## Next time
 
 Look at the open questions at the end of the [Roadmap](roadmap.md#open-questions).

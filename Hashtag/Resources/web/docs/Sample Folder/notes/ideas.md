@@ -7,7 +7,7 @@ tags: [ideas, planning]
 
 A place to drop thoughts before they're ready for the [Roadmap](roadmap.md).
 
-> Make the simple things simple, and the hard things possible.
+> Write it down first. Sort it out later.
 
 ## From testers
 

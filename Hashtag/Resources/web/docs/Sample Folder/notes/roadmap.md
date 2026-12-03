@@ -6,7 +6,7 @@ tags: [planning, launch]
 
 # Roadmap
 
-Where the project is going over the next few months. Click the arrow beside a heading to fold its section away.
+Where the project is going over the next few months. Point at a heading and click the arrow that appears beside it to fold its section away.
 
 ## Milestones
 
@@ -31,7 +31,7 @@ flowchart LR
 
 ## Launch
 
-The launch checklist lives in the meeting notes until it gets big enough for its own page.
+The [launch checklist](weekly-meeting.md#launch-checklist) lives in the meeting notes until it gets big enough for its own page.
 
 ## Open questions
 

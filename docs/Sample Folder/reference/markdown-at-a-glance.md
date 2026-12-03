@@ -5,7 +5,7 @@ tags: [reference]
 
 # Markdown at a glance
 
-Each example shows what you type, then what Hashtag shows. The [Hashtag Guide](../../Hashtag%20Guide.md#markdown-that-hashtag-understands) has the full list.
+The everyday kinds of formatting. Each example shows what you type, then what Hashtag shows. The [Hashtag Guide](../../Hashtag%20Guide.md#markdown-that-hashtag-understands) has the full list.
 
 ## Text
 
@@ -47,11 +47,24 @@ Each example shows what you type, then what Hashtag shows. The [Hashtag Guide](.
 > [!WARNING]
 > Mind the step.
 
+## Quotes
+
+```markdown
+> A quoted line.
+```
+
+> A quoted line.
+
 ## Code
+
+````markdown
+```swift
+let greeting = "Hello, Hashtag"
+```
+````
 
 ```swift
 let greeting = "Hello, Hashtag"
-print(greeting)
 ```
 
 ## Maths
