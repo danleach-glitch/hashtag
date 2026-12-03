@@ -857,7 +857,15 @@ final class Workspace {
 
     // MARK: Favourites and recent files (per folder)
 
-    private var folderPrefsKey: String? { root.map { "folder:" + Paths.key($0) } }
+    /// A folder inside the app (the Sample Folder) is keyed by its place in the bundle, not on disk:
+    /// the app can move (or a Debug build sit in a scratch folder) and its settings shouldn't be left
+    /// behind under a path that no longer exists.
+    private var folderPrefsKey: String? {
+        guard let root else { return nil }
+        let key = Paths.key(root)
+        if key.hasPrefix(Self.bundlePrefix) { return "folder:@app/" + key.dropFirst(Self.bundlePrefix.count) }
+        return "folder:" + key
+    }
 
     private func loadFolderPrefs() {
         guard let key = folderPrefsKey, let root else { favourites = []; recentInFolder = []; return }
@@ -892,7 +900,8 @@ final class Workspace {
     /// Run at launch, off the main thread: forget per-folder settings for folders that are gone.
     @concurrent static func pruneFolderPrefs() async {
         let defaults = UserDefaults.standard
-        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("folder:") {
+        // (`folder:@app/…` is a folder inside the app, which is always there.)
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("folder:") && !key.hasPrefix("folder:@app/") {
             if folderIsGone(String(key.dropFirst("folder:".count))) { defaults.removeObject(forKey: key) }
         }
     }
