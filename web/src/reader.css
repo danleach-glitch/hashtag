@@ -230,14 +230,12 @@ img, video { max-width: 100%; height: auto; border-radius: var(--radius-sm); }
 img.remote-blocked {
   /* A label-sized box holding the description (or "Image not loaded"), whatever the picture
      would have been: WebKit sizes a picture that isn't there by guesswork, so a row of badges came
-     out as boxes of every size. Padding, or a box only as tall as the words, shows WebKit's own
-     frame round them. */
-  display: inline-block; box-sizing: border-box; height: auto; min-height: 2.2em; padding: 0; overflow: hidden; white-space: nowrap;
+     out as boxes of every size, and a 20-pixel icon's box showed a sliver of its label. Padding,
+     or a box only as tall as the words, shows WebKit's own frame round them. */
+  display: inline-block; box-sizing: border-box; width: auto; height: auto; min-height: 2.2em; padding: 0; overflow: hidden; white-space: nowrap;
   background: var(--surface); border: 1px dashed var(--text-3); vertical-align: middle;
   font: 500 .82em/1.7 var(--font-ui); color: var(--text-2);
 }
-/* A width the author gave is kept; otherwise the box is as wide as its label. */
-img.remote-blocked:not([width]) { width: auto; }
 mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 .15em; }
 kbd {
   font: 500 .82em var(--font-mono); padding: .1em .4em; border-radius: 5px;
