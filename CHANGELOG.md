@@ -4,6 +4,10 @@
 
 The first version.
 
+### Getting started
+- The Hashtag Guide opens by itself on first launch, and from **Help → Hashtag Guide** (⌘?) or the Welcome screen after that.
+- A Sample Folder of linked notes to explore, from the Welcome screen or **Help → Sample Folder**.
+
 ### Reading
 - CommonMark and GitHub Flavored Markdown, with footnotes, alerts and front matter shown as a card.
 - Coloured code blocks with a Copy button, Mermaid diagrams, KaTeX maths.

@@ -174,6 +174,7 @@ struct HashtagCommands: Commands {
         CommandGroup(replacing: .help) {
             Button("Hashtag Guide") { ProjectLinks.show(.guide) }
                 .keyboardShortcut("?")
+            Button("Sample Folder") { ProjectLinks.showSampleFolder() }
             Button("Release Notes") { ProjectLinks.show(.releaseNotes) }
             Divider()
             Button("Feedback on GitHub") { NSWorkspace.shared.open(ProjectLinks.issues) }

@@ -43,6 +43,8 @@ for (const [from, to] of [["../docs/Guide.md", "Hashtag Guide.md"], ["../CHANGEL
   ["../LICENSE", "Licence.md"], ["../ACKNOWLEDGEMENTS.md", "Acknowledgements.md"]]) {
   if (existsSync(from)) cpSync(from, `${out}/docs/${to}`);
 }
+// A small folder of notes to explore (Help → Sample Folder, and the Welcome screen).
+if (existsSync("../docs/Sample Folder")) cpSync("../docs/Sample Folder", `${out}/docs/Sample Folder`, { recursive: true });
 // What ships: packages esbuild bundled, KaTeX (copied whole), and Mermaid with everything its
 // pre-built file contains (its dependencies, and theirs). Type-only packages hold no code.
 const roots = new Map();   // package folder → why it's here

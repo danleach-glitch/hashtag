@@ -359,7 +359,16 @@ final class AppController {
         return Set(paths.map { Paths.key(URL(filePath: $0)) })
     }
 
+    /// Set once the guide has opened by itself on a first launch.
+    private let introducedKey = "introducedGuide"
+
     func restoreOrWelcome() {
+        // The first launch opens the guide, so a new user sees how Hashtag works without hunting.
+        if !UserDefaults.standard.bool(forKey: introducedKey), ProjectLinks.bundled(.guide) != nil {
+            UserDefaults.standard.set(true, forKey: introducedKey)
+            ProjectLinks.show(.guide)
+            return
+        }
         let paths = UserDefaults.standard.stringArray(forKey: sessionKey) ?? []
         let files = sessionFiles
         // (Only what it may still read: a relaunch never opens a run of permission questions.)

@@ -371,6 +371,13 @@ struct WelcomeView: View {
                 Button("Open Folder…") { AppController.shared.showOpenPanel(folders: true) }
             }
             .controlSize(.large)
+            HStack(spacing: 16) {
+                Button("Read the Guide") { ProjectLinks.show(.guide) }
+                if ProjectLinks.sampleFolder != nil {
+                    Button("Try the Sample Folder") { ProjectLinks.showSampleFolder() }
+                }
+            }
+            .buttonStyle(.link)
 
             let recents = Recents.shared.urls
             if !recents.isEmpty {

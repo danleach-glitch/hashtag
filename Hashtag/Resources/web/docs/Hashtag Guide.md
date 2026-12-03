@@ -7,7 +7,9 @@ tags: [guide, help]
 
 Hashtag is a light, fast Markdown reader and editor for macOS. It is built for reading first. Open a file or a whole folder and Hashtag shows it as a clean page. The page stays up to date while other apps, or an AI agent, write to it, and Hashtag helps you find your way around.
 
-This guide covers everything the app does. Open it any time from **Help → Hashtag Guide** (⌘?).
+This guide covers everything the app does. It opens by itself the first time you start Hashtag. Open it again any time from **Help → Hashtag Guide** (⌘?) or **Read the Guide** on the Welcome screen.
+
+To try things out before opening your own files, choose **Help → Sample Folder**. It's a few linked notes, with tags and a diagram, that open for reading only.
 
 > [!TIP]
 > Press **⌘K** and type a few letters of any heading in this guide to jump straight to it.
@@ -59,7 +61,7 @@ Opening a **folder** gives you the sidebar: every Markdown file in it, its tags,
 
 Opening a **single file** shows just that file. The sidebar offers to open the folder it lives in.
 
-The **Welcome screen** appears in a window with nothing open. It lists your recent files and folders, and has **Open File…** and **Open Folder…** buttons. You can also drop a file or folder onto it.
+The **Welcome screen** appears in a window with nothing open. It lists your recent files and folders, and has **Open File…** and **Open Folder…** buttons. You can also drop a file or folder onto it. Below the buttons, **Read the Guide** opens this guide and **Try the Sample Folder** opens a small folder of notes to explore.
 
 Hashtag reopens the windows you had last time, each at the place you stopped reading.
 
@@ -522,6 +524,7 @@ The Share menu passes Hashtag the file's location but not permission to read it.
 
 - **Help → Feedback on GitHub** opens the project's issue tracker.
 - **Help → Report a Problem…** starts a new report.
+- **Help → Sample Folder** opens a few example notes to try the sidebar, tags, links and graph on.
 - **Help → Release Notes** lists what changed in each version.
 - **Help → Hashtag on GitHub** opens the source.
 
