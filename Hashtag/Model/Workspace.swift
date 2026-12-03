@@ -110,8 +110,12 @@ final class Workspace {
             if mode != .edit, previewStale { render(preserveScroll: true) }
         }
     }
-    /// The open file is one of the documents bundled with the app (the guide, release notes, licences).
-    var isReadOnly: Bool { fileKey.map { $0.hasPrefix(Self.bundlePrefix) } ?? false }
+    /// The open file, or with none open the folder, is one of the documents bundled with the app (the
+    /// guide, release notes, licences, the Sample Folder).
+    var isReadOnly: Bool {
+        if let fileKey { return fileKey.hasPrefix(Self.bundlePrefix) }
+        return root.map(Self.isBundled) ?? false
+    }
     /// Judged by where the path really leads: a symlink elsewhere that points into the app is
     /// still one of the app's documents, and must not become a way to edit them.
     static func isBundled(_ url: URL) -> Bool { Paths.key(url).hasPrefix(bundlePrefix) }
