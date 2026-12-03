@@ -1163,7 +1163,8 @@ function exportHTML(title, token) {
     // KATEX_VERSION is filled in by the build from the installed package.
     `url($1https://cdn.jsdelivr.net/npm/katex@${KATEX_VERSION}/dist/`);
   const root = document.documentElement;
-  const article = cleanArticle();
+  // (Marked in a copy that belongs to no page, so a picture's new address isn't loaded.)
+  const article = document.implementation.createHTMLDocument("").importNode(cleanArticle(), true);
   markLocalPictures(article, token);
   return `<!DOCTYPE html>
 <html lang="en" data-theme="${currentTheme()}" data-width="${escapeHTML(root.dataset.width || "medium")}" data-font="${escapeHTML(root.dataset.font || "sans")}" style="--font-size:${escapeHTML(getComputedStyle(root).getPropertyValue("--font-size"))}">
