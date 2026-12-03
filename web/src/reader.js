@@ -1318,23 +1318,38 @@ function copyPayload(source) {
 
 // Copy As → Markdown from the page: the source of what is selected. Words picked out of one
 // block, written there just as they read, are copied as they are; otherwise the whole of every
-// block the selection touches (from the line the first begins on to the line the next block after
-// the selection begins on). Null when nothing in the document is selected.
+// block the selection reaches into (from the line the first begins on to the line the next block
+// after the selection begins on). Null when nothing in the document is selected.
 function selectionMarkdown() {
   const selection = getSelection();
   const el = article();
   if (lastMarkdown === null || !selection.rangeCount || selection.isCollapsed || !el.contains(selection.anchorNode)) return null;
   const range = selection.getRangeAt(0);
-  const blocks = [...el.querySelectorAll("[data-line]")];
+  // Footnotes are shown at the end but written where they were defined, so their line numbers
+  // are out of the page's order: they count only for a selection that starts among them.
+  const elementOf = (node) => (node.nodeType === 1 ? node : node.parentElement);
+  const inNotes = !!elementOf(range.startContainer)?.closest(".footnotes");
+  const blocks = [...el.querySelectorAll("[data-line]")].filter((b) => !!b.closest(".footnotes") === inNotes);
   const startsBefore = (block, node, offset) => {
     const at = document.createRange();
     at.setStart(node, offset);
     return at.compareBoundaryPoints(Range.START_TO_START, rangeAt(block)) >= 0;
   };
+  // Whether the selection takes in anything of a block it ends in: a triple-clicked paragraph
+  // ends at the very start of the next block, which it hasn't selected.
+  const reaches = (block) => {
+    const part = document.createRange();
+    part.setStartBefore(block);
+    part.setEnd(range.endContainer, range.endOffset);
+    const taken = part.cloneContents();
+    return taken.textContent.trim() !== "" || !!taken.querySelector("img, svg, hr, input, video, audio");
+  };
   let first = null, next = null;
   for (const block of blocks) {
-    if (startsBefore(block, range.startContainer, range.startOffset)) first = block;
-    else if (!startsBefore(block, range.endContainer, range.endOffset)) { next = block; break; }
+    if (startsBefore(block, range.startContainer, range.startOffset)) { first = block; continue; }
+    if (startsBefore(block, range.endContainer, range.endOffset) && reaches(block)) continue;
+    // The first block after the selection, as long as it is written after where it starts.
+    if (Number(block.dataset.line) > (first ? Number(first.dataset.line) : -1)) { next = block; break; }
   }
   const lines = lastMarkdown.split("\n");
   const from = first ? Number(first.dataset.line) : 0;

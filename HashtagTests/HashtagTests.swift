@@ -1673,6 +1673,9 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
               styled: select(p.firstChild, 0, tail, 4),
               blocks: select(p.firstChild, 2, lis[0].firstChild, 2),
               items: select(lis[1].firstChild, 0, lis[2].firstChild, 3),
+              // A triple-click ends at the very start of the next block, which isn't selected.
+              tripleClick: select(p.firstChild, 0, document.querySelector('#content ul'), 0),
+              lastItem: select(lis[2].firstChild, 0, document.querySelectorAll('#content p')[1].firstChild, 0),
             };
             getSelection().removeAllRanges();
             out.none = window.hashtag.selectionMarkdown();
@@ -1683,7 +1686,38 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
         #expect(got["styled"] as? String == "Some **bold** words and plain words here.")
         #expect(got["blocks"] as? String == "Some **bold** words and plain words here.\n\n- one")
         #expect(got["items"] as? String == "- two *em*\n- three")
+        #expect(got["tripleClick"] as? String == "Some **bold** words and plain words here.")
+        #expect(got["lastItem"] as? String == "- three")
         #expect(got["none"] is NSNull)
+    }
+
+    /// Footnotes are drawn at the end of the page but written where they are defined: they don't
+    /// cut short the copy of a selection above them. A selection that ends just after a picture
+    /// keeps the picture's block.
+    @Test func markdownOfASelectionAroundFootnotesAndPictures() async throws {
+        let markdown = "Intro[^1] here.\n\n[^1]: The note.\n\nLast para *line* one\nline two\n\n![pic](p.png)\n\nEnd.\n"
+        let json = try #require(try await ReaderPage.shared.render(markdown, then: """
+            const select = (startNode, start, endNode, end) => {
+              const r = document.createRange(); r.setStart(startNode, start); r.setEnd(endNode, end);
+              getSelection().removeAllRanges(); getSelection().addRange(r);
+              return window.hashtag.selectionMarkdown();
+            };
+            const ps = [...document.querySelectorAll('#content > p')];
+            const last = ps.find((p) => p.textContent.startsWith('Last'));
+            const pic = ps.find((p) => p.querySelector('img'));
+            const note = document.querySelector('#content .footnotes p');
+            const out = {
+              styled: select(last.firstChild, 0, last.lastChild, 3),
+              toEnd: select(last.firstChild, 0, pic, pic.childNodes.length),
+              note: select(note.firstChild, 0, note.firstChild, 3),
+            };
+            getSelection().removeAllRanges();
+            return JSON.stringify(out);
+            """) as? String)
+        let got = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: String])
+        #expect(got["styled"] == "Last para *line* one\nline two")
+        #expect(got["toEnd"] == "Last para *line* one\nline two\n\n![pic](p.png)")
+        #expect(got["note"] == "The")
     }
 }
 
