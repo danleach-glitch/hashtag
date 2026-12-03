@@ -529,8 +529,8 @@ The Share menu passes Hashtag the file's location but not permission to read it.
 - **Help → Sample Folder** opens a few example notes to try the sidebar, tags, links and graph on.
 - **Help → What’s New in Hashtag** shows what changed in this version. It also opens by itself the first time you start Hashtag after an update; **Release Notes** in it opens the full notes at that version.
 - **Help → Release Notes** lists what changed in each version.
-- **Help → Feedback on GitHub** opens the project's issue tracker.
-- **Help → Report a Problem…** starts a new report.
+- **Help → Feedback on GitHub** opens the project's discussions, for ideas and questions.
+- **Help → Report a Problem…** starts a bug report on GitHub.
 - **Help → Hashtag on GitHub** opens the source.
 
 Hashtag is open source under the MIT licence. **About Hashtag** has:

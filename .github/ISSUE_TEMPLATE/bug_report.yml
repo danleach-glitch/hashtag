@@ -1,0 +1,62 @@
+name: Report a problem
+description: Something in Hashtag doesn't work, or works wrongly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. A Markdown file that shows the problem is the most useful thing you can add.
+        Found a security problem? Please don't file it here: see [SECURITY.md](https://github.com/danleach-glitch/hashtag/blob/main/SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      placeholder: |
+        1. Open a folder with …
+        2. Press ⌘K and type …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Markdown that shows it
+      description: Paste the smallest piece of Markdown that shows the problem, if it's about how a document looks. Leave out anything private.
+      render: markdown
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag images in here.
+  - type: input
+    id: version
+    attributes:
+      label: Hashtag version
+      description: Hashtag → About Hashtag.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      description:  → About This Mac.
+      placeholder: "26.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where you got Hashtag
+      options:
+        - Mac App Store
+        - Built from source
+    validations:
+      required: true

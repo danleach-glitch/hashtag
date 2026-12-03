@@ -14,7 +14,7 @@ The first version.
 - Coloured code blocks with a Copy button, Mermaid diagrams, KaTeX maths.
 - Reading time and word count, a progress bar, collapsible sections, hover previews of linked files, an image viewer.
 - A picture that isn't loaded shows a labelled placeholder that says why.
-- Files reopen where you left off.
+- Hashtag reopens the windows you had last time, each where you stopped reading.
 - Light and dark appearance, three fonts, text size, line width, Focus Mode.
 - Live reload when a file changes on disk; a banner instead of an overwrite if you have unsaved edits.
 
@@ -30,15 +30,17 @@ The first version.
 - A graph of how the files in a folder link together, with scroll, pinch and keyboard zoom.
 
 ### Opening from anywhere
-- Open Location (⌘L) for GitHub, GitLab, gists and any Markdown link.
+- Open Location (⌘L) for GitHub, GitLab, gists and any Markdown link. A GitHub repository opens its README, and links between its files keep working.
 - Share menu extension, a Services item, and Quick Look previews in Finder.
-- `hashtag://` links for scripts and agents.
+- `hashtag://` links for scripts and agents, optionally at a section.
+- Make Default in Settings opens `.md` files from Finder.
 
 ### Editing and sharing
 - Edit and Split views with Markdown colouring; saves keep the file's encoding and symlinks.
 - Export to PDF and HTML, print.
 - Copy As: rich text, plain text, Markdown, or a link to the section you're reading, from the page or the editor.
 - A downloaded document you've edited is never overwritten or cleared without asking.
+- If the open file is moved or deleted, a banner offers Save As, Save Again or Close.
 
 ### Safety
 - Documents can't run script, navigate or launch programs.
@@ -51,4 +53,4 @@ The first version.
 - The guide, release notes and licences that come with the app open for reading only.
 
 ### Accessibility
-- Keyboard access throughout, including the graph and image viewer; VoiceOver labels; Reduce Motion is respected.
+- Keyboard access throughout, including the graph and image viewer; VoiceOver labels; Reduce Motion and Increase Contrast are respected; the page follows the Mac's accent colour.

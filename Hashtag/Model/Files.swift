@@ -19,6 +19,15 @@ nonisolated enum Paths {
     }
     static func same(_ a: URL) -> (URL) -> Bool { { key($0) == key(a) } }
 
+    /// The path of `url` inside `root` as written (so a symlinked file keeps its own name), else as
+    /// resolved (a folder opened as /tmp/x holds files listed as /private/tmp/x/…); nil if outside.
+    static func relative(_ url: URL, to root: URL) -> String? {
+        let plain = root.standardizedFileURL.path + "/", path = url.standardizedFileURL.path
+        if path.hasPrefix(plain) { return String(path.dropFirst(plain.count)) }
+        let base = key(root) + "/", resolved = key(url)
+        return resolved.hasPrefix(base) ? String(resolved.dropFirst(base.count)) : nil
+    }
+
     /// The user's own home folder. (Under the sandbox `NSHomeDirectory()` is the app's container.)
     static let home: String = {
         if let entry = getpwuid(getuid()), let dir = entry.pointee.pw_dir { return String(cString: dir) }

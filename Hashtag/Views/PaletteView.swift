@@ -332,11 +332,11 @@ extension PaletteCandidates {
     }
 
     @concurrent static func build(_ s: Source) async -> PaletteCandidates {
-        let rootPath = s.root.map { $0.path + "/" }
         func folder(_ url: URL) -> String {
-            let dir = url.deletingLastPathComponent().path
-            guard let root = s.root, let rootPath else { return dir.replacingOccurrences(of: Paths.home, with: "~") }
-            return dir == root.path ? root.lastPathComponent : dir.replacingOccurrences(of: rootPath, with: "")
+            let dir = url.deletingLastPathComponent()
+            guard let root = s.root else { return dir.path.replacingOccurrences(of: Paths.home, with: "~") }
+            if Paths.key(dir) == Paths.key(root) { return root.lastPathComponent }
+            return Paths.relative(dir, to: root) ?? dir.path.replacingOccurrences(of: Paths.home, with: "~")
         }
         func fileItem(_ url: URL) -> PaletteItem {
             PaletteItem(kind: .file, url: url, title: s.index?.file(plainPath: url)?.title ?? url.deletingPathExtension().lastPathComponent,

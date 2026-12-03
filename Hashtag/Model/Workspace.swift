@@ -888,13 +888,9 @@ final class Workspace {
         recentInFolder = resolve(prefs["recent"])
     }
 
-    /// Path inside the folder as written (so a symlinked file keeps its own name), else resolved.
-    private func relativePath(_ url: URL) -> String? {
-        guard let root else { return nil }
-        let plain = root.standardizedFileURL.path + "/", path = url.standardizedFileURL.path
-        if path.hasPrefix(plain) { return String(path.dropFirst(plain.count)) }
-        let base = Paths.key(root) + "/", key = Paths.key(url)
-        return key.hasPrefix(base) ? String(key.dropFirst(base.count)) : nil
+    /// Path inside the folder (see `Paths.relative`), or nil outside it.
+    func relativePath(_ url: URL) -> String? {
+        root.flatMap { Paths.relative(url, to: $0) }
     }
 
     private func saveFolderPrefs() {

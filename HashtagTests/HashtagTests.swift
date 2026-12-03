@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Network
 import Testing
@@ -808,6 +809,17 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
 /// With the caches folder reached through a symlink, a file not yet downloaded is spelled the
 /// unresolved way (resolving a path stops when its last part is missing) and one that exists
 /// the resolved way. Both are in the cache.
+@Test func pathsInsideAFolderAreShownRelativeToItEvenThroughALink() {
+    // /tmp is a link to /private/tmp: a folder opened one way lists its files the other way.
+    let root = URL(filePath: "/tmp/hashtag-rel/Notes")
+    #expect(Paths.relative(URL(filePath: "/tmp/hashtag-rel/Notes/notes/a.md"), to: root) == "notes/a.md")
+    #expect(Paths.relative(URL(filePath: "/private/tmp/hashtag-rel/Notes/notes/a.md"), to: root) == "notes/a.md")
+    #expect(Paths.relative(URL(filePath: "/tmp/hashtag-rel/Notes/a.md"), to: URL(filePath: "/private/tmp/hashtag-rel/Notes/")) == "a.md")
+    // Only a real prefix counts: not a sibling that starts the same, nor the folder's name further in.
+    #expect(Paths.relative(URL(filePath: "/tmp/hashtag-rel/Notes2/a.md"), to: root) == nil)
+    #expect(Paths.relative(URL(filePath: "/elsewhere/tmp/hashtag-rel/Notes/a.md"), to: root) == nil)
+}
+
 @Test func aCachePathIsKnownThroughASymlinkBeforeItExists() throws {
     let dir = FileManager.default.temporaryDirectory.appending(path: "hashtag-link-\(UUID().uuidString)")
     let real = dir.appending(path: "real/Remote"), link = dir.appending(path: "link")
@@ -1307,8 +1319,13 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
     }
 
     @Test func picturesWorthALookCanBeOpenedAndAreNamed() async throws {
+        // PNGs, not SVGs: WebKit on macOS 26 scales an SVG's natural size down to the page width.
         func picture(_ width: Int, _ height: Int, alt: String = "") -> String {
-            "<img alt=\"\(alt)\" src=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='\(width)' height='\(height)'/%3E\">"
+            let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
+                                          samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                          bytesPerRow: 0, bitsPerPixel: 0)!
+            let png = bitmap.representation(using: .png, properties: [:])!
+            return "<img alt=\"\(alt)\" src=\"data:image/png;base64,\(png.base64EncodedString())\">"
         }
         // A photo, a banner, a timeline strip, a badge, an icon, a hairline; then a described photo.
         let markdown = [picture(400, 300), picture(1200, 80), picture(900, 48), picture(120, 20), picture(64, 64), picture(2000, 10),
@@ -1317,9 +1334,11 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
             const images = [...document.querySelectorAll('#content img')];
             for (let i = 0; i < 100 && !images.every((img) => img.complete && img.naturalWidth); i++) await new Promise((r) => setTimeout(r, 30));
             await new Promise((r) => setTimeout(r, 60));
-            return images.map((img) => [img.classList.contains('zoomable') ? 'open' : 'plain', img.tabIndex, img.getAttribute('aria-label') ?? '-'].join(' ')).join('|');
+            const marks = images.map((img) => [img.classList.contains('zoomable') ? 'open' : 'plain', img.tabIndex, img.getAttribute('aria-label') ?? '-'].join(' ')).join('|');
+            return marks + ' # ' + images.map((img) => img.naturalWidth + 'x' + img.naturalHeight).join(' ');
             """) as? String
-        #expect(got == "open 0 Image|open 0 Image|open 0 Image|plain -1 -|plain -1 -|plain -1 -|open 0 -")
+        let lines = (got ?? "").components(separatedBy: " # ")
+        #expect(lines.first == "open 0 Image|open 0 Image|open 0 Image|plain -1 -|plain -1 -|plain -1 -|open 0 -", "natural sizes: \(lines.last ?? "-")")
     }
 
     @Test func wordsAreCountedOnlyWhenTheCountIsShown() async throws {

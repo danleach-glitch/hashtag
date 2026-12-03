@@ -354,8 +354,7 @@ private struct LinkCheckList: View {
     }
 
     private func relative(_ url: URL) -> String {
-        guard let root = workspace.root else { return url.lastPathComponent }
-        return url.path.replacingOccurrences(of: root.path + "/", with: "")
+        workspace.relativePath(url) ?? url.lastPathComponent
     }
 }
 
@@ -474,8 +473,7 @@ private struct FolderSearchView: View {
     }
 
     private func relativeName(_ url: URL) -> String {
-        guard let root = workspace.root else { return url.lastPathComponent }
-        return url.path.replacingOccurrences(of: root.path + "/", with: "")
+        workspace.relativePath(url) ?? url.lastPathComponent
     }
 
     private func highlighted(_ text: String, _ query: String) -> AttributedString {
