@@ -893,6 +893,9 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
                       ["markdown": markdown, "remote": remoteImages])
     }
 
+    /// What the app does for File → Export as HTML.
+    func exportHTML(title: String) async -> String? { await renderer.exportHTML(title: title) }
+
     /// What the app does when "Load remote images" changes.
     func setRemoteImages(_ on: Bool) { renderer.applyRemoteSetting(on) }
 
@@ -1085,7 +1088,8 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
             for (let i = 0; i < 10 && !imgs.every((img) => img.classList.contains('remote-blocked')); i++) await new Promise((r) => setTimeout(r, 50));
             getSelection().removeAllRanges();
             const exported = window.hashtag.exportHTML('t').split('<body>')[1];
-            return JSON.stringify(imgs.map((img) => [img.className, img.alt, img.title]).concat([[window.hashtag.copyPayload(null).text], [exported]]));
+            const marked = window.hashtag.exportHTML('t', 'tok1').split('<body>')[1];
+            return JSON.stringify(imgs.map((img) => [img.className, img.alt, img.title]).concat([[window.hashtag.copyPayload(null).text], [exported], [marked]]));
             """) as? String)
         let got = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String]])
         #expect(got[0] == ["remote-blocked", "Image not found", "Image not loaded: the file is missing or couldn't be fetched"], "\(got)")
@@ -1094,6 +1098,9 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
         // An exported page is the document, not this moment's failure: the pictures go out as written.
         let exported = got[3][0]
         #expect(exported.contains("<img src=\"no-such-file.png\" alt=\"\">") && exported.contains("<img src=\"no-such-file-2.png\" alt=\"Chart\" title=\"Figure 2\">"), "\(exported)")
+        // With the app's token, each is marked with its full address and as written, for the app
+        // to put into the file (Renderer.embedPictures).
+        #expect(got[4][0].contains("<img src=\"hashtag-embed:tok1:hashtag-file%3A%2F%2F%2Ftmp%2Fhashtag-test-doc%2Fno-such-file.png:no-such-file.png\" alt=\"\">"), "\(got[4][0])")
         #expect(!exported.contains("remote-blocked") && !exported.contains("not loaded") && !exported.contains("data-noalt") && !exported.contains("data-unloaded"), "\(exported)")
     }
 
@@ -1406,6 +1413,40 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
             """) as? String
         #expect(shown == "open")
     }
+
+    /// A preview of a file with maths shows it typeset, as on the page, not as raw TeX.
+    @Test func aPreviewTypesetsItsMaths() async throws {
+        let shown = try await ReaderPage.shared.render("See [the maths](m.md).\n", then: """
+            const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+            document.querySelector('#content a').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+            await wait(600);
+            for (let id = 1; id <= 200 && !document.querySelector('body > .peek'); id++) {
+              window.hashtag.showPeek({ id, title: 'M', markdown: 'Inline $e^{i\\\\pi}$ and\\n\\n$$\\nx^2\\n$$\\n', baseURL: 'hashtag-file:///tmp/hashtag-test-doc/' });
+            }
+            const card = document.querySelector('body > .peek');
+            for (let i = 0; i < 100 && card && card.querySelectorAll('.katex').length < 2; i++) await wait(50);
+            const result = card ? `${card.querySelectorAll('.katex').length} ${card.querySelectorAll('.math:not(.done)').length}` : 'no card';
+            window.hashtag.closeOverlay();
+            return result;
+            """) as? String
+        #expect(shown == "2 0")
+    }
+
+    /// In light mode a diagram's boxes have an edge that shows against them: Mermaid's own light
+    /// theme shades it from one pale grey to another, close to the box's fill.
+    @Test func lightDiagramsHaveEdgesThatShow() async throws {
+        let stops = try await ReaderPage.shared.run("""
+            const root = document.documentElement, before = root.dataset.theme;
+            window.hashtag.setAppearance({ theme: 'light' });
+            await window.hashtag.render({ markdown: '```mermaid\\nflowchart LR\\n A --> B\\n```\\n', baseURL: 'hashtag-file:///tmp/hashtag-test-doc/', preserveScroll: false, docKey: '/tmp/light.md' });
+            const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+            for (let i = 0; i < 150 && !document.querySelector('.mermaid-block.done, .mermaid-error'); i++) await wait(100);
+            const found = [...document.querySelectorAll('.mermaid-block linearGradient stop')].map((s) => s.getAttribute('stop-color')).join(' ');
+            if (before) root.dataset.theme = before; else delete root.dataset.theme;
+            return found;
+            """) as? String
+        #expect(stops == "#8f8f8f #bdbdbd")
+    }
 }
 
 @MainActor @Suite(.serialized) struct ReaderCopy {
@@ -1616,6 +1657,135 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
         }
         _ = try await ReaderPage.shared.run("window.hashtag.setAllFolds(false)")
     }
+
+    /// Copy As → Markdown from the page copies the source of what is selected: words inside one
+    /// block as they are, otherwise every block the selection touches; nothing selected, null
+    /// (the app then copies the whole document).
+    @Test func markdownOfASelectionInThePage() async throws {
+        let markdown = "# Title\n\nSome **bold** words and plain words here.\n\n- one\n- two *em*\n- three\n\nLast paragraph.\n"
+        let json = try #require(try await ReaderPage.shared.render(markdown, then: """
+            const select = (startNode, start, endNode, end) => {
+              const r = document.createRange(); r.setStart(startNode, start); r.setEnd(endNode, end);
+              getSelection().removeAllRanges(); getSelection().addRange(r);
+              return window.hashtag.selectionMarkdown();
+            };
+            const p = document.querySelector('#content p');
+            const tail = p.lastChild;   // " words and plain words here."
+            const at = tail.data.indexOf('plain');
+            const lis = document.querySelectorAll('#content li');
+            const out = {
+              words: select(tail, at, tail, at + 'plain words'.length),
+              styled: select(p.firstChild, 0, tail, 4),
+              blocks: select(p.firstChild, 2, lis[0].firstChild, 2),
+              items: select(lis[1].firstChild, 0, lis[2].firstChild, 3),
+              // A triple-click ends at the very start of the next block, which isn't selected.
+              tripleClick: select(p.firstChild, 0, document.querySelector('#content ul'), 0),
+              lastItem: select(lis[2].firstChild, 0, document.querySelectorAll('#content p')[1].firstChild, 0),
+            };
+            getSelection().removeAllRanges();
+            out.none = window.hashtag.selectionMarkdown();
+            return JSON.stringify(out);
+            """) as? String)
+        let got = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        #expect(got["words"] as? String == "plain words")
+        #expect(got["styled"] as? String == "Some **bold** words and plain words here.")
+        #expect(got["blocks"] as? String == "Some **bold** words and plain words here.\n\n- one")
+        #expect(got["items"] as? String == "- two *em*\n- three")
+        #expect(got["tripleClick"] as? String == "Some **bold** words and plain words here.")
+        #expect(got["lastItem"] as? String == "- three")
+        #expect(got["none"] is NSNull)
+    }
+
+    /// Footnotes are drawn at the end of the page but written where they are defined: they don't
+    /// cut short the copy of a selection above them. A selection that ends just after a picture
+    /// keeps the picture's block.
+    @Test func markdownOfASelectionAroundFootnotesAndPictures() async throws {
+        let markdown = "Intro[^1] here.\n\n[^1]: The note.\n\nLast para *line* one\nline two\n\n![pic](p.png)\n\nEnd.\n"
+        let json = try #require(try await ReaderPage.shared.render(markdown, then: """
+            const select = (startNode, start, endNode, end) => {
+              const r = document.createRange(); r.setStart(startNode, start); r.setEnd(endNode, end);
+              getSelection().removeAllRanges(); getSelection().addRange(r);
+              return window.hashtag.selectionMarkdown();
+            };
+            const ps = [...document.querySelectorAll('#content > p')];
+            const last = ps.find((p) => p.textContent.startsWith('Last'));
+            const pic = ps.find((p) => p.querySelector('img'));
+            const note = document.querySelector('#content .footnotes p');
+            const out = {
+              styled: select(last.firstChild, 0, last.lastChild, 3),
+              toEnd: select(last.firstChild, 0, pic, pic.childNodes.length),
+              note: select(note.firstChild, 0, note.firstChild, 3),
+            };
+            getSelection().removeAllRanges();
+            return JSON.stringify(out);
+            """) as? String)
+        let got = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: String])
+        #expect(got["styled"] == "Last para *line* one\nline two")
+        #expect(got["toEnd"] == "Last para *line* one\nline two\n\n![pic](p.png)")
+        #expect(got["note"] == "The")
+        // Definitions at the bottom of the file, the usual place, stay out of a copy of the last
+        // paragraphs; one written between the paragraphs selected is part of their source.
+        let bottom = try #require(try await ReaderPage.shared.render("Para one.\n\nPara *two*[^1].\n\n[^1]: The note.\n[^2]: Another.\n", then: """
+            const ps = document.querySelectorAll('#content > p');
+            const r = document.createRange(); r.setStart(ps[0].firstChild, 0); r.setEnd(ps[1].lastChild, 1);
+            getSelection().removeAllRanges(); getSelection().addRange(r);
+            const copied = window.hashtag.selectionMarkdown();
+            getSelection().removeAllRanges();
+            return copied;
+            """) as? String)
+        #expect(bottom == "Para one.\n\nPara *two*[^1].")
+        let between = try #require(try await ReaderPage.shared.render("One[^1].\n\n[^1]: The note.\n\nThree *x*.\n\nFour.\n", then: """
+            const ps = [...document.querySelectorAll('#content > p')];
+            const r = document.createRange(); r.setStart(ps[0].firstChild, 0); r.setEnd(ps[1].lastChild, 1);
+            getSelection().removeAllRanges(); getSelection().addRange(r);
+            const copied = window.hashtag.selectionMarkdown();
+            getSelection().removeAllRanges();
+            return copied;
+            """) as? String)
+        #expect(between == "One[^1].\n\n[^1]: The note.\n\nThree *x*.")
+    }
+
+    /// Export as HTML the whole way, page and app together: a picture beside the document goes
+    /// into the file, a missing one keeps the address the document wrote.
+    @Test func exportAsHTMLPutsThePicturesInside() async throws {
+        let dir = try TempDir()
+        try FileManager.default.createDirectory(at: dir.url.appending(path: "pics"), withIntermediateDirectories: true)
+        try Data([0x89, 0x50, 0x4E, 0x47, 9]).write(to: dir.url.appending(path: "pics/one.png"))
+        let page = ReaderPage.shared
+        _ = try await page.run("await window.hashtag.render({ markdown, baseURL: base, preserveScroll: false, docKey: '/tmp/export.md' }); return true",
+                               ["markdown": "![one](pics/one.png)\n\n![two](pics/two.png)\n", "base": LocalSchemeHandler.url(forDirectory: dir.url).absoluteString])
+        let html = try #require(await page.exportHTML(title: "T"))
+        #expect(html.contains("<img src=\"data:image/png;base64,iVBORwk=\" alt=\"one\">"), "\(html.suffix(400))")
+        #expect(html.contains("<img src=\"pics/two.png\" alt=\"two\">") && !html.contains("hashtag-embed") && !html.contains(dir.url.path), "\(html.suffix(400))")
+    }
+}
+
+/// An exported page carries the document's pictures inside it, each use counted against the
+/// budget. One that can't be included (missing, a pipe or a device, past the budget) keeps the
+/// address the document wrote, not where it is on this Mac; and only marks carrying this
+/// export's token are touched.
+@Test func exportedHTMLCarriesItsPictures() async throws {
+    let dir = try TempDir()
+    let png = dir.url.appending(path: "a b&c.png")
+    try Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]).write(to: png)
+    let pipe = dir.url.appending(path: "pipe.png")
+    #expect(mkfifo(pipe.path, 0o600) == 0)
+    let device = dir.url.appending(path: "zero.png")
+    try FileManager.default.createSymbolicLink(atPath: device.path, withDestinationPath: "/dev/zero")
+    let encode = { (text: String) in text.addingPercentEncoding(withAllowedCharacters: .alphanumerics)! }
+    let mark = { (url: URL, written: String, token: String) in
+        "<img src=\"hashtag-embed:\(token):\(encode(LocalSchemeHandler.url(forDirectory: dir.url).absoluteString + encode(url.lastPathComponent))):\(encode(written))\">"
+    }
+    let html = [mark(png, "a b&c.png", "tok"), mark(png, "a b&c.png", "tok"), mark(png, "a b&c.png", "tok"),
+                mark(dir.url.appending(path: "gone.png"), "pics/gone.png", "tok"), mark(pipe, "pipe.png", "tok"), mark(device, "zero.png", "tok"),
+                mark(png, "a b&c.png", "other"), "<code>&lt;img src=\"hashtag-file:///etc/a.png\"&gt;</code>"].joined(separator: "\n")
+    let out = await Renderer.embedPictures(html, token: "tok", budget: 15).components(separatedBy: "\n")
+    let embedded = "<img src=\"data:image/png;base64,iVBORwECAw==\">"
+    // Two uses fit the 15-byte budget; the third is left as written.
+    #expect(Array(out.prefix(3)) == [embedded, embedded, "<img src=\"a b&amp;c.png\">"], "\(out)")
+    #expect(Array(out[3...5]) == ["<img src=\"pics/gone.png\">", "<img src=\"pipe.png\">", "<img src=\"zero.png\">"], "\(out)")
+    #expect(out[6] == mark(png, "a b&c.png", "other") && out[7].contains("hashtag-file:///etc/a.png"), "\(out)")
+    #expect(!out.joined().contains(dir.url.path), "\(out)")
 }
 
 
@@ -1859,4 +2029,49 @@ nonisolated final class ConnectionCounter: @unchecked Sendable {
     #expect(index.problems().map(\.target) == [])
     // The README's promise: three notes tagged "planning".
     #expect(index.tags.first { $0.tag == "planning" }?.files.count == 3)
+}
+
+/// A file dragged in the graph stays where it is dropped, and once it is let go nothing else
+/// keeps drifting: the picture is still the moment the pointer stops.
+@MainActor @Test func aDroppedFileInTheGraphStaysAndNothingDrifts() throws {
+    let dir = try TempDir()
+    let urls = try ["a", "b", "c", "d"].map { name in
+        try dir.file("\(name).md", "# \(name)\n\n[next](\(name == "d" ? "a" : String(UnicodeScalar(name.unicodeScalars.first!.value + 1)!)).md)")
+    }
+    let index = FolderIndex(files: try urls.map(FolderIndex.index))
+    let model = GraphModel()
+    model.load(index, links: index.edges(limit: GraphModel.nodeLimit))
+    #expect(model.nodes.count == 4 && model.edges.count == 4)
+    model.settleNow()
+    let spot = CGPoint(x: 400, y: -300)
+    model.dragging = 0
+    model.move(0, to: spot)
+    for _ in 0..<5 { model.step() }
+    #expect(!model.settled)
+    model.drop(0)
+    model.dragging = nil
+    #expect(model.settled)
+    let after = model.nodes.map(\.p)
+    for _ in 0..<50 { model.step() }
+    #expect(model.nodes.map(\.p) == after)
+    // Dragging another file sets the rest moving again, but the dropped one stays put.
+    model.dragging = 1
+    model.move(1, to: CGPoint(x: -200, y: 200))
+    for _ in 0..<100 { model.step() }
+    #expect(model.nodes[0].p == spot)
+    model.drop(1)
+    model.dragging = nil
+    #expect(model.settled)
+    // A layout still settling when a file is picked up carries on after it is dropped: only
+    // the movement the drag itself started stops.
+    model.reheat()
+    #expect(!model.settled)
+    model.dragging = 2
+    model.move(2, to: CGPoint(x: 0, y: 300))
+    model.drop(2)
+    model.dragging = nil
+    #expect(!model.settled)
+    let before = model.nodes[3].p
+    for _ in 0..<5 { model.step() }
+    #expect(model.nodes[3].p != before && model.nodes[2].p == CGPoint(x: 0, y: 300))
 }

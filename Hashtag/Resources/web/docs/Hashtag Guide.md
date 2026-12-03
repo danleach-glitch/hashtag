@@ -127,7 +127,7 @@ Each of these can be switched off in **Settings → Reading → Reading aids**.
 - **Reading time and word count** sit at the top of every document.
 - **Progress bar**: a thin line under the toolbar shows how far through you are.
 - **Reopen files where you left off**: reopen a file and Hashtag returns to the place you stopped reading.
-- **Preview linked files**: rest the pointer on a link to another Markdown file, or reach it with Tab, and a card shows the start of that file, or of the section the link points to. Click the card to open it. The card stays while the file you're reading is being rewritten.
+- **Preview linked files**: rest the pointer on a link to another Markdown file, or reach it with Tab, and a card shows the start of that file, or of the section the link points to, with its maths typeset. Click the card to open it. The card stays while the file you're reading is being rewritten.
 
 ### Collapsing sections
 
@@ -217,7 +217,7 @@ Click a problem to go to the line. The list updates as files change, and **Check
 
 **Go → Show Graph** (⌥⌘G) draws the folder as a map: each file is a dot, each link between two files a line. The file you're reading is highlighted. The **?** button in the corner lists the controls:
 
-- Click a dot to open that file. Drag one to rearrange.
+- Click a dot to open that file. Drag one to rearrange: it stays where you drop it.
 - Drag the background, or scroll, to pan.
 - Pinch, ⌘-scroll, turn a mouse wheel, or press **⌘+** and **⌘−** to zoom. **⌘0**, or the button in the corner, fits everything.
 - Arrow keys move between files; Return opens the selected one; Esc lets go of it.
@@ -318,15 +318,17 @@ The **Share** menu in the toolbar, and the **File** and **Edit** menus, offer:
 | Action | Shortcut | Result |
 | --- | --- | --- |
 | Export as PDF… | ⇧⌘E | A paginated PDF of the page |
-| Export as HTML… | | One self-contained HTML file |
+| Export as HTML… | | One self-contained HTML file, with the document's pictures inside it (up to about 40 MB of them; past that, they're linked) |
 | Print… | ⌘P | |
 | Copy As → Rich Text | ⌥⌘C | Formatted text for Mail, Notes, Pages, Slack… |
 | Copy As → Plain Text | | The words only, no Markdown marks |
-| Copy As → Markdown | | The document's source |
+| Copy As → Markdown | | The Markdown source |
 | Copy Link to This Section | ⌃⌘C | A link that reopens this document at the section you're reading |
 | Share File… | | The system share sheet |
 
 **Copy As** uses the text you've selected, in the page or in the editor, or the whole document when nothing is selected. A short note at the bottom of the window confirms the copy.
+
+- **Markdown** from a selection in the page is the source of the paragraphs, list items and other blocks the selection touches. A few words selected inside one paragraph are copied just as they are.
 
 - What is copied is the words and their structure. No pictures or styling travel with it: a picture is copied as its description, or as "[Image]". Maths is copied as TeX.
 - Text the document hides outright is left out. Hashtag doesn't judge whether styled text can be read, so text an author has disguised (coloured like the background, for instance) is copied like any other.
