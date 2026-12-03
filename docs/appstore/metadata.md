@@ -1,6 +1,6 @@
 # App Store listing
 
-What App Store Connect shows for Hashtag. `scripts/store-screenshots.sh` makes the screenshots; this file is the text. Limits are Apple's.
+What App Store Connect shows for Hashtag. `scripts/store-screenshots.sh` makes the screenshots; this file is the text. Limits are Apple's. App Store Connect refuses the ⌘ character in this text: write Command-K.
 
 ## Name (30)
 
@@ -14,7 +14,7 @@ A light, fast Markdown reader
 
 ## Promotional text (170)
 
-Open a Markdown file or a whole folder and read it beautifully. Diagrams, code, maths, ⌘K search and live reload, in a native Mac app of about 12 MB.
+Open a Markdown file or a whole folder and read it beautifully. Diagrams, code, maths, instant search and live reload, in a native Mac app of about 12 MB.
 
 ## Keywords (100)
 
@@ -34,7 +34,7 @@ READS EVERYTHING
 • Light and dark appearance, three fonts, adjustable text size and line width, and Focus Mode
 
 FIND ANYTHING IN A KEYSTROKE
-• ⌘K jumps to any file or heading in the folder with a few letters
+• Command-K jumps to any file or heading in the folder with a few letters
 • Find in the page, or search the whole folder
 • A contents outline, back and forward, and links between your Markdown files that just work
 
@@ -51,7 +51,7 @@ READ AND WRITE
 • Copy as rich text, plain text, Markdown, or a link to the section you're reading
 
 OPENS FROM ANYWHERE
-• Open a GitHub, GitLab or gist link with ⌘L; a repository opens its README, and links between its files keep working
+• Open a GitHub, GitLab or gist link with Command-L; a repository opens its README, and links between its files keep working
 • The Share menu and Services from other apps
 • Quick Look previews in Finder: press Space on any .md file
 • hashtag:// links for scripts and agents, optionally at a section
