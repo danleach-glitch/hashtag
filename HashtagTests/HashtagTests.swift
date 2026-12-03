@@ -893,6 +893,9 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
                       ["markdown": markdown, "remote": remoteImages])
     }
 
+    /// What the app does for File → Export as HTML.
+    func exportHTML(title: String) async -> String? { await renderer.exportHTML(title: title) }
+
     /// What the app does when "Load remote images" changes.
     func setRemoteImages(_ on: Bool) { renderer.applyRemoteSetting(on) }
 
@@ -1085,17 +1088,19 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
             for (let i = 0; i < 10 && !imgs.every((img) => img.classList.contains('remote-blocked')); i++) await new Promise((r) => setTimeout(r, 50));
             getSelection().removeAllRanges();
             const exported = window.hashtag.exportHTML('t').split('<body>')[1];
-            return JSON.stringify(imgs.map((img) => [img.className, img.alt, img.title]).concat([[window.hashtag.copyPayload(null).text], [exported]]));
+            const marked = window.hashtag.exportHTML('t', 'tok1').split('<body>')[1];
+            return JSON.stringify(imgs.map((img) => [img.className, img.alt, img.title]).concat([[window.hashtag.copyPayload(null).text], [exported], [marked]]));
             """) as? String)
         let got = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String]])
         #expect(got[0] == ["remote-blocked", "Image not found", "Image not loaded: the file is missing or couldn't be fetched"], "\(got)")
         #expect(got[1] == ["remote-blocked", "Chart", "Figure 2 · Image not loaded: the file is missing or couldn't be fetched"], "\(got)")
         #expect(got[2] == ["[Image]\n\nChart"], "\(got)")
-        // An exported page is the document, not this moment's failure: the pictures go out as written,
-        // named by their full address for the app to put into the file (Renderer.embedPictures).
+        // An exported page is the document, not this moment's failure: the pictures go out as written.
         let exported = got[3][0]
-        #expect(exported.contains("<img src=\"hashtag-file:///tmp/hashtag-test-doc/no-such-file.png\" alt=\"\">")
-                && exported.contains("<img src=\"hashtag-file:///tmp/hashtag-test-doc/no-such-file-2.png\" alt=\"Chart\" title=\"Figure 2\">"), "\(exported)")
+        #expect(exported.contains("<img src=\"no-such-file.png\" alt=\"\">") && exported.contains("<img src=\"no-such-file-2.png\" alt=\"Chart\" title=\"Figure 2\">"), "\(exported)")
+        // With the app's token, each is marked with its full address and as written, for the app
+        // to put into the file (Renderer.embedPictures).
+        #expect(got[4][0].contains("<img src=\"hashtag-embed:tok1:hashtag-file%3A%2F%2F%2Ftmp%2Fhashtag-test-doc%2Fno-such-file.png:no-such-file.png\" alt=\"\">"), "\(got[4][0])")
         #expect(!exported.contains("remote-blocked") && !exported.contains("not loaded") && !exported.contains("data-noalt") && !exported.contains("data-unloaded"), "\(exported)")
     }
 
@@ -1719,21 +1724,48 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
         #expect(got["toEnd"] == "Last para *line* one\nline two\n\n![pic](p.png)")
         #expect(got["note"] == "The")
     }
+
+    /// Export as HTML the whole way, page and app together: a picture beside the document goes
+    /// into the file, a missing one keeps the address the document wrote.
+    @Test func exportAsHTMLPutsThePicturesInside() async throws {
+        let dir = try TempDir()
+        try FileManager.default.createDirectory(at: dir.url.appending(path: "pics"), withIntermediateDirectories: true)
+        try Data([0x89, 0x50, 0x4E, 0x47, 9]).write(to: dir.url.appending(path: "pics/one.png"))
+        let page = ReaderPage.shared
+        _ = try await page.run("await window.hashtag.render({ markdown, baseURL: base, preserveScroll: false, docKey: '/tmp/export.md' }); return true",
+                               ["markdown": "![one](pics/one.png)\n\n![two](pics/two.png)\n", "base": LocalSchemeHandler.url(forDirectory: dir.url).absoluteString])
+        let html = try #require(await page.exportHTML(title: "T"))
+        #expect(html.contains("<img src=\"data:image/png;base64,iVBORwk=\" alt=\"one\">"), "\(html.suffix(400))")
+        #expect(html.contains("<img src=\"pics/two.png\" alt=\"two\">") && !html.contains("hashtag-embed") && !html.contains(dir.url.path), "\(html.suffix(400))")
+    }
 }
 
-/// An exported page carries the document's pictures inside it; one that can't be read is
-/// linked by its address on disk instead of being lost.
+/// An exported page carries the document's pictures inside it, each use counted against the
+/// budget. One that can't be included (missing, a pipe or a device, past the budget) keeps the
+/// address the document wrote, not where it is on this Mac; and only marks carrying this
+/// export's token are touched.
 @Test func exportedHTMLCarriesItsPictures() async throws {
     let dir = try TempDir()
     let png = dir.url.appending(path: "a b&c.png")
     try Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]).write(to: png)
-    let missing = dir.url.appending(path: "gone.png")
-    let address = { (url: URL) in LocalSchemeHandler.url(forDirectory: url.deletingLastPathComponent()).absoluteString + url.lastPathComponent.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)! }
-    let html = "<p><img src=\"\(address(png).replacingOccurrences(of: "&", with: "&amp;"))\" alt=\"x\"><img src=\"\(address(missing))\"><img src=\"https://example.com/w.png\"></p>"
-    let out = await Renderer.embedPictures(html)
-    #expect(out.contains("<img src=\"data:image/png;base64,iVBORwECAw==\" alt=\"x\">"), "\(out)")
-    #expect(out.contains("<img src=\"file://\(missing.path)\">"), "\(out)")
-    #expect(out.contains("<img src=\"https://example.com/w.png\">") && !out.contains("hashtag-file:"), "\(out)")
+    let pipe = dir.url.appending(path: "pipe.png")
+    #expect(mkfifo(pipe.path, 0o600) == 0)
+    let device = dir.url.appending(path: "zero.png")
+    try FileManager.default.createSymbolicLink(atPath: device.path, withDestinationPath: "/dev/zero")
+    let encode = { (text: String) in text.addingPercentEncoding(withAllowedCharacters: .alphanumerics)! }
+    let mark = { (url: URL, written: String, token: String) in
+        "<img src=\"hashtag-embed:\(token):\(encode(LocalSchemeHandler.url(forDirectory: dir.url).absoluteString + encode(url.lastPathComponent))):\(encode(written))\">"
+    }
+    let html = [mark(png, "a b&c.png", "tok"), mark(png, "a b&c.png", "tok"), mark(png, "a b&c.png", "tok"),
+                mark(dir.url.appending(path: "gone.png"), "pics/gone.png", "tok"), mark(pipe, "pipe.png", "tok"), mark(device, "zero.png", "tok"),
+                mark(png, "a b&c.png", "other"), "<code>&lt;img src=\"hashtag-file:///etc/a.png\"&gt;</code>"].joined(separator: "\n")
+    let out = await Renderer.embedPictures(html, token: "tok", budget: 15).components(separatedBy: "\n")
+    let embedded = "<img src=\"data:image/png;base64,iVBORwECAw==\">"
+    // Two uses fit the 15-byte budget; the third is left as written.
+    #expect(Array(out.prefix(3)) == [embedded, embedded, "<img src=\"a b&amp;c.png\">"], "\(out)")
+    #expect(Array(out[3...5]) == ["<img src=\"pics/gone.png\">", "<img src=\"pipe.png\">", "<img src=\"zero.png\">"], "\(out)")
+    #expect(out[6] == mark(png, "a b&c.png", "other") && out[7].contains("hashtag-file:///etc/a.png"), "\(out)")
+    #expect(!out.joined().contains(dir.url.path), "\(out)")
 }
 
 

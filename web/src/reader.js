@@ -1137,23 +1137,26 @@ function cleanArticle() {
   return copy;
 }
 
-// Pictures on this Mac are named by their full address, which the app then reads and puts into
-// the exported file itself (Renderer.embedPictures), so the file shows them wherever it goes.
-// (The page can't read them itself: it may not fetch anything.)
-function nameLocalPictures(root) {
+// Pictures on this Mac are marked for the app, which reads them and puts them into the exported
+// file itself (Renderer.embedPictures), so the file shows them wherever it goes. (The page can't
+// read them itself: it may not fetch anything.) The mark carries a token the app made up for this
+// export, which no document can know, so text that merely looks like a mark is left alone; and
+// the address as written, which the app puts back for a picture it can't include.
+function markLocalPictures(root, token) {
+  if (!/^[0-9a-z]+$/i.test(token || "")) return;
   for (const img of root.querySelectorAll("img[src]")) {
     const raw = img.getAttribute("src");
     if (loadKind(raw) !== "local") continue;
     let url;
     try { url = new URL(raw, document.baseURI); } catch { continue; }
     if (url.protocol !== "hashtag-file:") continue;
-    img.setAttribute("src", url.href);
+    img.setAttribute("src", `hashtag-embed:${token}:${encodeURIComponent(url.href)}:${encodeURIComponent(raw)}`);
     img.removeAttribute("srcset");
   }
 }
 
 // Standalone HTML for export: the rendered article plus the page's own styles inlined.
-function exportHTML(title) {
+function exportHTML(title, token) {
   const css = [...document.styleSheets].map((sheet) => {
     try { return [...sheet.cssRules].map((r) => r.cssText).join("\n"); } catch { return ""; }
   }).join("\n").replace(/url\((['"]?)hashtag-app:\/\/\/web\/katex\//g,
@@ -1161,7 +1164,7 @@ function exportHTML(title) {
     `url($1https://cdn.jsdelivr.net/npm/katex@${KATEX_VERSION}/dist/`);
   const root = document.documentElement;
   const article = cleanArticle();
-  nameLocalPictures(article);
+  markLocalPictures(article, token);
   return `<!DOCTYPE html>
 <html lang="en" data-theme="${currentTheme()}" data-width="${escapeHTML(root.dataset.width || "medium")}" data-font="${escapeHTML(root.dataset.font || "sans")}" style="--font-size:${escapeHTML(getComputedStyle(root).getPropertyValue("--font-size"))}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

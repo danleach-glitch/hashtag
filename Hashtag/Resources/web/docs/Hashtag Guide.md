@@ -318,7 +318,7 @@ The **Share** menu in the toolbar, and the **File** and **Edit** menus, offer:
 | Action | Shortcut | Result |
 | --- | --- | --- |
 | Export as PDF… | ⇧⌘E | A paginated PDF of the page |
-| Export as HTML… | | One self-contained HTML file, with the document's pictures inside it |
+| Export as HTML… | | One self-contained HTML file, with the document's pictures inside it (up to about 40 MB of them; past that, they're linked) |
 | Print… | ⌘P | |
 | Copy As → Rich Text | ⌥⌘C | Formatted text for Mail, Notes, Pages, Slack… |
 | Copy As → Plain Text | | The words only, no Markdown marks |

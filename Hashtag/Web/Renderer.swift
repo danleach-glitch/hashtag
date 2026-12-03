@@ -155,46 +155,59 @@ final class Renderer: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     }
 
     func exportHTML(title: String) async -> String? {
+        // Made up for this export: the page marks its own pictures with it (see embedPictures).
+        let token = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         guard ready, let html = try? await webView.callAsyncJavaScript(
-            "return window.hashtag.exportHTML(title)", arguments: ["title": title], contentWorld: .page) as? String else { return nil }
-        return await Self.embedPictures(html)
+            "return window.hashtag.exportHTML(title, token)", arguments: ["title": title, "token": token], contentWorld: .page) as? String else { return nil }
+        return await Self.embedPictures(html, token: token)
     }
 
-    /// How much of a document's pictures an exported file takes in; past this, they are linked.
+    /// How much of a document's pictures an exported file takes in; past this, they are left as
+    /// the document wrote them.
     nonisolated static let exportPictureBudget = 40_000_000
 
-    /// The page names each picture on this Mac by its full `hashtag-file:` address. Each is put
-    /// into the file as a `data:` address, so the exported page is one file that shows them
-    /// wherever it is opened. One that can't be read here (missing, or in a folder Hashtag may
-    /// not read), or that would take the file past the budget, gets its `file:` address instead.
-    @concurrent nonisolated static func embedPictures(_ html: String) async -> String {
+    /// The page marks each picture on this Mac `hashtag-embed:<token>:<address>:<as written>`
+    /// (both parts percent-encoded). Each is put into the file as a `data:` address, so the
+    /// exported page is one file that shows them wherever it is opened. Every use counts against
+    /// the budget. One that can't be read here (missing, not an ordinary file, or in a folder
+    /// Hashtag may not read), or that would take the file past the budget, gets back the address
+    /// the document wrote, not where it is on this Mac. Only marks with this export's `token` are
+    /// touched, so text in the document that looks like one is left as it is.
+    @concurrent nonisolated static func embedPictures(_ html: String, token: String, budget: Int = exportPictureBudget) async -> String {
+        guard !token.isEmpty, token.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }),
+              let mark = try? Regex("src=\"hashtag-embed:\(token):([^\":]*):([^\":]*)\"") else { return html }
         var total = 0
-        var done: [Substring: String] = [:]
-        return html.replacing(/src="hashtag-file:([^"]*)"/) { match in
-            let raw = match.output.1
-            if let known = done[raw] { return known }
-            let value = "hashtag-file:" + raw.replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&amp;", with: "&")
-            guard let url = URL(string: value) else { return #"src="""# }
-            let path = url.path(percentEncoded: false)
-            let file = URL(filePath: path)
-            let replacement: String
-            if let mime = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType, mime.hasPrefix("image/"),
-               !LocalSchemeHandler.isAutomounted(path),
-               let data = try? Data(contentsOf: file, options: .mappedIfSafe), total + data.count <= exportPictureBudget {
-                total += data.count
-                replacement = "src=\"data:\(mime);base64,\(data.base64EncodedString())\""
-            } else {
-                var link = URLComponents()
-                link.scheme = "file"
-                link.host = ""
-                link.path = path
-                let address = (link.url?.absoluteString ?? "")
-                    .replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
-                replacement = "src=\"\(address)\""
+        var pictures: [String: (data: String, size: Int)] = [:]
+        var unreadable: Set<String> = []
+        return html.replacing(mark) { match in
+            let address = match.output[1].substring.flatMap { String($0).removingPercentEncoding } ?? ""
+            let written = match.output[2].substring.flatMap { String($0).removingPercentEncoding } ?? ""
+            if pictures[address] == nil, !unreadable.contains(address) {
+                if let found = picture(at: address, limit: budget) { pictures[address] = found } else { unreadable.insert(address) }
             }
-            done[raw] = replacement
-            return replacement
+            if let found = pictures[address], total + found.size <= budget {
+                total += found.size
+                return "src=\"\(found.data)\""
+            }
+            let escaped = written.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
+                .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+            return "src=\"\(escaped)\""
         }
+    }
+
+    /// A picture as a `data:` address, if `address` (hashtag-file:) names an ordinary file of a
+    /// picture type no bigger than `limit`. A pipe or a device (a link to /dev/zero, say) is
+    /// never read: reading it would not finish.
+    nonisolated private static func picture(at address: String, limit: Int) -> (data: String, size: Int)? {
+        guard let url = URL(string: address), url.scheme == LocalSchemeHandler.fileScheme else { return nil }
+        let path = url.path(percentEncoded: false)
+        let file = URL(filePath: path)
+        guard let mime = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType, mime.hasPrefix("image/"),
+              !LocalSchemeHandler.isAutomounted(path) else { return nil }
+        var info = stat()
+        guard stat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_size <= off_t(limit),
+              let data = try? Data(contentsOf: file, options: .mappedIfSafe), data.count <= limit else { return nil }
+        return ("data:\(mime);base64,\(data.base64EncodedString())", data.count)
     }
 
     func printOperation(savingTo url: URL? = nil) -> NSPrintOperation {
