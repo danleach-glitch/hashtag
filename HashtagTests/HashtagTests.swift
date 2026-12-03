@@ -1317,9 +1317,11 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
             const images = [...document.querySelectorAll('#content img')];
             for (let i = 0; i < 100 && !images.every((img) => img.complete && img.naturalWidth); i++) await new Promise((r) => setTimeout(r, 30));
             await new Promise((r) => setTimeout(r, 60));
-            return images.map((img) => [img.classList.contains('zoomable') ? 'open' : 'plain', img.tabIndex, img.getAttribute('aria-label') ?? '-'].join(' ')).join('|');
+            const marks = images.map((img) => [img.classList.contains('zoomable') ? 'open' : 'plain', img.tabIndex, img.getAttribute('aria-label') ?? '-'].join(' ')).join('|');
+            return marks + '\n' + images.map((img) => `${img.naturalWidth}x${img.naturalHeight}`).join(' ');
             """) as? String
-        #expect(got == "open 0 Image|open 0 Image|open 0 Image|plain -1 -|plain -1 -|plain -1 -|open 0 -")
+        let lines = (got ?? "").split(separator: "\n").map(String.init)
+        #expect(lines.first == "open 0 Image|open 0 Image|open 0 Image|plain -1 -|plain -1 -|plain -1 -|open 0 -", "natural sizes: \(lines.last ?? "-")")
     }
 
     @Test func wordsAreCountedOnlyWhenTheCountIsShown() async throws {
