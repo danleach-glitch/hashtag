@@ -43,7 +43,9 @@ for (const [from, to] of [["../docs/Guide.md", "Hashtag Guide.md"], ["../CHANGEL
   ["../LICENSE", "Licence.md"], ["../ACKNOWLEDGEMENTS.md", "Acknowledgements.md"]]) {
   if (existsSync(from)) cpSync(from, `${out}/docs/${to}`);
 }
-// A small folder of notes to explore (Help → Sample Folder, and the Welcome screen).
+// A small folder of notes to explore (Help → Sample Folder, and the Welcome screen). Its links to
+// the guide (`../Hashtag%20Guide.md`) name the guide as it is here, beside it in docs/, so they work
+// in the app (and Link Check passes) but not when browsing docs/Sample Folder on GitHub. Keep it so.
 if (existsSync("../docs/Sample Folder")) cpSync("../docs/Sample Folder", `${out}/docs/Sample Folder`, { recursive: true });
 // What ships: packages esbuild bundled, KaTeX (copied whole), and Mermaid with everything its
 // pre-built file contains (its dependencies, and theirs). Type-only packages hold no code.
