@@ -122,7 +122,16 @@ final class GraphModel {
     @ObservationIgnored private(set) var edges: [(Int, Int)] = []
     @ObservationIgnored private(set) var neighbours: [Set<Int>] = []
     @ObservationIgnored private var heat = 1.0
-    @ObservationIgnored var dragging: Int? { didSet { updateSettled() } }
+    @ObservationIgnored var dragging: Int? {
+        didSet {
+            if oldValue == nil, dragging != nil { heatAtGrab = heat; movedSinceGrab = false }
+            updateSettled()
+        }
+    }
+    /// How far the layout still had to go when a file was picked up (see `drop`).
+    @ObservationIgnored private var heatAtGrab = 0.0
+    /// Whether the file picked up has been moved yet (a press alone doesn't move it).
+    @ObservationIgnored private(set) var movedSinceGrab = false
     /// Files you have dragged somewhere: they stay where they were dropped (by key, so a new
     /// layout of the same folder keeps them).
     @ObservationIgnored private(set) var pinned: Set<String> = []
@@ -257,16 +266,18 @@ final class GraphModel {
         guard nodes.indices.contains(i) else { return }
         nodes[i].p = p
         nodes[i].v = .zero
+        if i == dragging { movedSinceGrab = true }
         reheat()
     }
 
     /// Let go of a dragged file: it stays where it was dropped, and the rest stop where they are
-    /// rather than drifting on after the pointer has stopped.
+    /// rather than drifting on after the pointer has stopped. Only the movement the drag started
+    /// is stopped: a layout that was still settling when the file was picked up carries on.
     func drop(_ i: Int) {
         guard nodes.indices.contains(i) else { return }
         pinned.insert(nodes[i].key)
         nodes[i].v = .zero
-        heat = 0
+        heat = heatAtGrab
         for j in nodes.indices { nodes[j].v = .zero }
         updateSettled()
         revision += 1
@@ -417,7 +428,7 @@ struct GraphView: View {
             guard !pressing else { return }
             DispatchQueue.main.async {
                 guard !pressing, dragStart != nil else { return }
-                if let held = model.dragging { model.drop(held) }
+                if let held = model.dragging, model.movedSinceGrab { release(held) }
                 model.dragging = nil
                 dragStart = nil
                 gestureBase = nil
@@ -647,18 +658,24 @@ struct GraphView: View {
                 let wasDragging = held != nil
                 if !moved {
                     // A click on a file opens it; a click on the background lets go of the selection.
-                    // (The file clicked becomes the selection, so the arrow keys go on from it.)
-                    if let i = model.dragging { selected = i; open(i) } else { selected = nil }
+                    if model.dragging != nil { open(model.dragging) } else { selected = nil }
                 } else if !wasDragging {
                     NSCursor.arrow.set()
                 }
                 // A file let go of stays where it is dropped, and nothing else keeps moving.
-                if moved, let held { model.drop(held) }
+                if moved, let held { release(held) }
                 model.dragging = nil
                 dragStart = nil
                 gestureBase = nil
                 model.touch()
             }
+    }
+
+    /// A dragged file let go of: it stays there. With Reduce Motion nothing moved while it was
+    /// dragged, so the rest find their places around it at once instead.
+    private func release(_ held: Int) {
+        model.drop(held)
+        if reduceMotion { model.reheat(); model.settleNow() }
     }
 
     // MARK: Drawing

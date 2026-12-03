@@ -1956,6 +1956,7 @@ nonisolated final class ConnectionCounter: @unchecked Sendable {
     let model = GraphModel()
     model.load(index, links: index.edges(limit: GraphModel.nodeLimit))
     #expect(model.nodes.count == 4 && model.edges.count == 4)
+    model.settleNow()
     let spot = CGPoint(x: 400, y: -300)
     model.dragging = 0
     model.move(0, to: spot)
@@ -1972,4 +1973,19 @@ nonisolated final class ConnectionCounter: @unchecked Sendable {
     model.move(1, to: CGPoint(x: -200, y: 200))
     for _ in 0..<100 { model.step() }
     #expect(model.nodes[0].p == spot)
+    model.drop(1)
+    model.dragging = nil
+    #expect(model.settled)
+    // A layout still settling when a file is picked up carries on after it is dropped: only
+    // the movement the drag itself started stops.
+    model.reheat()
+    #expect(!model.settled)
+    model.dragging = 2
+    model.move(2, to: CGPoint(x: 0, y: 300))
+    model.drop(2)
+    model.dragging = nil
+    #expect(!model.settled)
+    let before = model.nodes[3].p
+    for _ in 0..<5 { model.step() }
+    #expect(model.nodes[3].p != before && model.nodes[2].p == CGPoint(x: 0, y: 300))
 }
