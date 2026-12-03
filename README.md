@@ -1,8 +1,16 @@
 # Hashtag
 
+[![Tests](https://github.com/danleach-glitch/hashtag/actions/workflows/ci.yml/badge.svg)](https://github.com/danleach-glitch/hashtag/actions/workflows/ci.yml)
+
 A light, fast Markdown reader and editor for macOS 26 and later. Built for reading first: open a file or a whole folder and get a clean page that stays up to date while other apps, or an AI agent, write to it.
 
 **[Read the guide](docs/Guide.md)** for everything it does. In the app it's under Help → Hashtag Guide (⌘?). It opens by itself the first time you start Hashtag, and Help → Sample Folder has a few linked notes to try things on.
+
+![Hashtag showing a note with its front matter as a card, a table, and the folder's tags in the sidebar](docs/images/screenshot.png)
+
+## Get Hashtag
+
+Hashtag is coming soon to the Mac App Store. It needs macOS 26 or later. You can also [build it yourself](#build).
 
 ## What it does
 
@@ -11,7 +19,8 @@ A light, fast Markdown reader and editor for macOS 26 and later. Built for readi
 - Code blocks coloured in about 190 languages, with a Copy button
 - Mermaid diagrams and KaTeX maths, loaded only when a document uses them
 - YAML front matter shown as a card
-- Reading time, a progress bar, collapsible sections, hover previews of linked files, an image viewer, and it reopens files where you left off
+- Reading time, a progress bar, collapsible sections, hover previews of linked files, an image viewer
+- Reopens the windows you had last time, each where you stopped reading
 - Light and dark appearance, three fonts, text size, line width, Focus Mode
 - Live reload when the file changes on disk
 
@@ -27,9 +36,10 @@ A light, fast Markdown reader and editor for macOS 26 and later. Built for readi
 - A graph of how the files link together
 
 **Opening from anywhere**
-- GitHub, GitLab, gist or any Markdown link (⌘L)
+- GitHub, GitLab, gist or any Markdown link (⌘L); a GitHub repository opens its README, and links between its files keep working
 - Share menu and Services from other apps, Quick Look in Finder (press Space)
-- `hashtag://open?path=…` and `?url=…` links for scripts and agents
+- `hashtag://open?path=…` (optionally `&heading=…`) and `?url=…` links for scripts and agents
+- Make Default in Settings to open `.md` files from Finder
 
 **Editing and sharing**
 - Edit and Split views (⌘1 Preview, ⌘2 Split, ⌘3 Edit) with Markdown colouring
@@ -70,7 +80,7 @@ It runs in the App Store sandbox: it reads only the files and folders you open o
 
 ## Build
 
-Needs Xcode 26, Node 22 or later and XcodeGen.
+Needs Xcode 26 and Node 22 or later. The Xcode project is generated from `project.yml` by XcodeGen and committed; regenerate it after adding or removing files.
 
 ```sh
 brew install xcodegen                      # once
@@ -83,10 +93,12 @@ Tests:
 
 ```sh
 (cd web && npm test)
-xcodebuild -project Hashtag.xcodeproj -scheme Hashtag test
+xcodebuild -project Hashtag.xcodeproj -scheme Hashtag -destination 'platform=macOS' test
 ```
 
-Release builds run in the App Store sandbox; Debug builds and the tests don't, so they can reach any file (see CLAUDE.md to try the sandbox from Debug). Local builds are ad-hoc signed; `scripts/appstore.sh` builds, signs and uploads the App Store version. The built renderer in `Hashtag/Resources/web` is committed, so the app builds without Node; rebuild it after changing `web/src`.
+Both run on every pull request.
+
+Release builds run in the App Store sandbox; Debug builds and the tests don't, so they can reach any file (the contributor notes in [CLAUDE.md](CLAUDE.md) show how to try the sandbox from Debug). Local builds are ad-hoc signed; `scripts/appstore.sh` builds, signs and uploads the App Store version. The built renderer in `Hashtag/Resources/web` is committed, so the app builds without Node; rebuild it after changing `web/src`.
 
 ## Project layout
 
