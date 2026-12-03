@@ -1769,3 +1769,40 @@ nonisolated final class ConnectionCounter: @unchecked Sendable {
     #expect(Access.covers(URL(filePath: "/System/Library")))
     #expect(Access.remember(URL(filePath: "/nowhere/at/all")))
 }
+
+// MARK: Getting started
+
+@Test func theGuideOpensByItselfOnlyForSomeoneNew() {
+    #expect(AppController.showsGuide(introduced: false, hasSession: false, hasRecents: false))
+    // Never in place of windows to restore, or for someone who has used Hashtag before.
+    #expect(!AppController.showsGuide(introduced: false, hasSession: true, hasRecents: false))
+    #expect(!AppController.showsGuide(introduced: false, hasSession: false, hasRecents: true))
+    #expect(!AppController.showsGuide(introduced: true, hasSession: false, hasRecents: false))
+}
+
+@Test func bundledDocumentsStayOutOfOpenRecent() throws {
+    let defaults = UserDefaults.standard
+    let saved = defaults.stringArray(forKey: "recents")
+    defer { if let saved { defaults.set(saved, forKey: "recents") } else { defaults.removeObject(forKey: "recents") }; Recents.shared.refresh() }
+    defaults.removeObject(forKey: "recents")
+    let guide = try #require(ProjectLinks.bundled(.guide))
+    let sample = try #require(ProjectLinks.sampleFolder)
+    Recents.add(guide)
+    Recents.add(sample)
+    #expect(defaults.stringArray(forKey: "recents") ?? [] == [])
+    let dir = try TempDir()
+    let mine = try dir.file("mine.md", "# Mine")
+    Recents.add(mine)
+    #expect(defaults.stringArray(forKey: "recents") == [mine.path])
+}
+
+@Test func theSampleFolderShipsWithNoBrokenLinks() throws {
+    let sample = try #require(ProjectLinks.sampleFolder)
+    let files = try #require(FileManager.default.enumerator(at: sample, includingPropertiesForKeys: nil))
+        .compactMap { $0 as? URL }.filter { $0.pathExtension == "md" }
+    #expect(files.count >= 5)
+    let index = FolderIndex(files: try files.map(FolderIndex.index))
+    #expect(index.problems().map(\.target) == [])
+    // The README's promise: three notes tagged "planning".
+    #expect(index.tags.first { $0.tag == "planning" }?.files.count == 3)
+}
