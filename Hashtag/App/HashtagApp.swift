@@ -184,7 +184,7 @@ struct HashtagCommands: Commands {
             }
             Button("Release Notes") { ProjectLinks.show(.releaseNotes) }
             Divider()
-            Button("Feedback on GitHub") { NSWorkspace.shared.open(ProjectLinks.issues) }
+            Button("Feedback on GitHub") { NSWorkspace.shared.open(ProjectLinks.discussions) }
             Button("Report a Problem…") { NSWorkspace.shared.open(ProjectLinks.newIssue) }
             Divider()
             Button("Hashtag on GitHub") { NSWorkspace.shared.open(ProjectLinks.repo) }

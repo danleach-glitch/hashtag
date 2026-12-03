@@ -3,8 +3,8 @@ import SwiftUI
 /// Links used by the About window and the Help menu.
 enum ProjectLinks {
     static let repo = URL(string: "https://github.com/danleach-glitch/hashtag")!
-    static let issues = URL(string: "https://github.com/danleach-glitch/hashtag/issues")!
-    static let newIssue = URL(string: "https://github.com/danleach-glitch/hashtag/issues/new")!
+    static let discussions = URL(string: "https://github.com/danleach-glitch/hashtag/discussions")!
+    static let newIssue = URL(string: "https://github.com/danleach-glitch/hashtag/issues/new?template=bug_report.yml")!
     static let releases = URL(string: "https://github.com/danleach-glitch/hashtag/releases")!
 
     /// Documents that ship inside the app, so they work offline and match this build. They open
@@ -96,7 +96,7 @@ struct AboutView: View {
 
             HStack(spacing: 10) {
                 Button {
-                    openURL(ProjectLinks.issues)
+                    openURL(ProjectLinks.discussions)
                 } label: {
                     Label("Feedback on GitHub", systemImage: "bubble.left.and.text.bubble.right")
                 }
