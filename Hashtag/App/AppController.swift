@@ -202,6 +202,14 @@ final class AppController {
         }
     }
 
+    /// Opens a file at one of its headings (`id`, as the page gives it), like `hashtag://…&heading=`.
+    func open(_ url: URL, atHeading id: String, addToRecents: Bool = false) {
+        let url = url.standardizedFileURL
+        let alreadyOpen = controllers.contains { $0.workspace.isShowing(url) }
+        open(url, addToRecents: addToRecents)
+        show(heading: id, in: url, alreadyOpen: alreadyOpen)
+    }
+
     /// Land on a heading in a file that was just opened. A file that is only now loading has no
     /// headings yet, so wait for its first render.
     private func show(heading: String, in url: URL, alreadyOpen: Bool) {
@@ -378,6 +386,33 @@ final class AppController {
     /// A launch that opened something itself (a file from Finder, a link) counts as introduced, so
     /// the guide never turns up later in place of the windows that launch left open.
     func markIntroduced() { UserDefaults.standard.set(true, forKey: introducedKey) }
+
+    private let lastVersionKey = "lastVersion"
+
+    /// Whether this launch is the first of a newer version for someone who used an older one.
+    /// Nothing for a new install (that gets the guide), a reinstall of the same version or a
+    /// downgrade. Versions before this was recorded were all 1.0.0, so someone who used Hashtag
+    /// before (`usedBefore`) without a record ran 1.0.0.
+    nonisolated static func showsWhatsNew(lastVersion: String?, current: String, usedBefore: Bool) -> Bool {
+        guard let last = lastVersion ?? (usedBefore ? "1.0.0" : nil) else { return false }
+        return current.compare(last, options: .numeric) == .orderedDescending
+    }
+
+    /// Notes this launch's version and says whether it is an update to show What's New for. Call
+    /// before anything marks the guide as seen, since that is how an older user is told from a new one.
+    func noteLaunchedVersion() -> Bool {
+        let defaults = UserDefaults.standard
+        let current = AppVersion.current
+        let last = defaults.string(forKey: lastVersionKey)
+        let usedBefore = defaults.bool(forKey: introducedKey) || !(defaults.stringArray(forKey: sessionKey) ?? []).isEmpty
+            || !Recents.shared.urls.isEmpty
+        let update = Self.showsWhatsNew(lastVersion: last, current: current, usedBefore: usedBefore)
+        // Never wound back by running an older copy, so the newer one's notes don't show twice.
+        if last.map({ current.compare($0, options: .numeric) == .orderedDescending }) ?? true {
+            defaults.set(current, forKey: lastVersionKey)
+        }
+        return update
+    }
 
     func restoreOrWelcome() {
         let paths = UserDefaults.standard.stringArray(forKey: sessionKey) ?? []

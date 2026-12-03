@@ -1780,6 +1780,60 @@ nonisolated final class ConnectionCounter: @unchecked Sendable {
     #expect(!AppController.showsGuide(introduced: true, hasSession: false, hasRecents: false))
 }
 
+@Test func whatsNewShowsOnceAfterAnUpdateOnly() {
+    // A new install gets the guide, not What's New.
+    #expect(!AppController.showsWhatsNew(lastVersion: nil, current: "1.1.0", usedBefore: false))
+    #expect(AppController.showsWhatsNew(lastVersion: "1.0.0", current: "1.1.0", usedBefore: true))
+    #expect(AppController.showsWhatsNew(lastVersion: "1.9", current: "1.10", usedBefore: true))
+    // Same version again, or an older copy: nothing.
+    #expect(!AppController.showsWhatsNew(lastVersion: "1.1.0", current: "1.1.0", usedBefore: true))
+    #expect(!AppController.showsWhatsNew(lastVersion: "1.2.0", current: "1.1.0", usedBefore: true))
+    // Used before this was recorded: that was 1.0.0.
+    #expect(AppController.showsWhatsNew(lastVersion: nil, current: "1.1.0", usedBefore: true))
+    #expect(!AppController.showsWhatsNew(lastVersion: nil, current: "1.0.0", usedBefore: true))
+}
+
+@Test func whatsNewReadsItsVersionFromTheReleaseNotes() throws {
+    let notes = """
+    # Release notes
+
+    ## 1.1.0 (June 2027)
+
+    Faster, with **two** new things.
+    A second line of the same paragraph.
+
+    ### Reading
+    - Tables you can sort.
+    - A long item that
+      carries on here.
+
+    ### Fixed
+    * A crash.
+
+    ```
+    ## 1.0.0 inside a code block
+    ```
+
+    ## 1.0.0
+
+    ### Reading
+    - The first version.
+    """
+    let new = try #require(WhatsNew.parse(notes, version: "1.1"))
+    #expect(new.anchor == "110-june-2027")
+    #expect(new.intro == ["Faster, with **two** new things. A second line of the same paragraph."])
+    #expect(new.groups == [.init(title: "Reading", items: ["Tables you can sort.", "A long item that carries on here."]),
+                           .init(title: "Fixed", items: ["A crash."])])
+    let old = try #require(WhatsNew.parse(notes, version: "1.0.0"))
+    #expect(old.groups == [.init(title: "Reading", items: ["The first version."])])
+    #expect(old.anchor == "100")
+    #expect(WhatsNew.parse(notes, version: "2.0") == nil)
+    // A version with a heading but nothing under it has nothing to show.
+    #expect(WhatsNew.parse("## 3.0\n\n## 2.0\n- x", version: "3.0") == nil)
+    // The app's own notes have a section for the version it is.
+    #expect(WhatsNew.current != nil)
+}
+
 @Test func bundledDocumentsStayOutOfOpenRecent() throws {
     let defaults = UserDefaults.standard
     let saved = defaults.stringArray(forKey: "recents")

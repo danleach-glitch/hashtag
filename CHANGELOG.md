@@ -7,6 +7,7 @@ The first version.
 ### Getting started
 - The Hashtag Guide opens by itself on first launch, and from **Help → Hashtag Guide** (⌘?) or the Welcome screen after that.
 - A Sample Folder of linked notes to explore, from the Welcome screen or **Help → Sample Folder**.
+- After an update, a What’s New window lists what changed, once. Open it again from **Help → What’s New in Hashtag**.
 
 ### Reading
 - CommonMark and GitHub Flavored Markdown, with footnotes, alerts and front matter shown as a card.

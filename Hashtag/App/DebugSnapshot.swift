@@ -108,6 +108,23 @@ extension DebugSnapshot {
         }
     }
 
+    /// `HASHTAG_SNAPSHOT_WHATSNEW=/path.png` opens What's New for this version and snapshots it.
+    static func captureWhatsNewIfRequested() {
+        guard let path = ProcessInfo.processInfo.environment["HASHTAG_SNAPSHOT_WHATSNEW"] else { return }
+        guard WhatsNewWindowController.shared.show() else { NSLog("Hashtag: no release notes for this version"); return }
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            if let window = WhatsNewWindowController.shared.window {
+                NSLog("Hashtag What's New frame %@ on screen %@", NSStringFromRect(window.frame),
+                      NSStringFromRect(window.screen?.visibleFrame ?? .zero))
+            }
+            guard let frame = WhatsNewWindowController.shared.window?.contentView?.superview,
+                  let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { return }
+            frame.cacheDisplay(in: frame.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: path))
+        }
+    }
+
     /// `HASHTAG_SNAPSHOT_SETTINGS=/path.png` opens Settings and snapshots its window.
     static func captureSettingsIfRequested() {
         guard let path = ProcessInfo.processInfo.environment["HASHTAG_SNAPSHOT_SETTINGS"] else { return }
