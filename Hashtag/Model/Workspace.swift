@@ -186,6 +186,10 @@ final class Workspace {
     /// The index (or the folder's other files) changed since the last link check.
     @ObservationIgnored private var linksStale = false
     @ObservationIgnored private var firstPendingScan: Date?
+    /// A change arrived while an overdue scan was left to finish: scan once more when it does.
+    @ObservationIgnored private var rescanPending = false
+    /// Folders the last scan left out as generated (relative paths), so their events are ignored too.
+    @ObservationIgnored private var generatedFolders: Set<String> = []
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     /// The "Fetching…" line that `refreshTask` put in the banner, so cancelling can take it down.
     @ObservationIgnored private var fetchNotice: String?
@@ -209,6 +213,7 @@ final class Workspace {
 
     func setRoot(_ url: URL) {
         root = url
+        generatedFolders = []
         sidebarTab = .files
         indexTask?.cancel()
         indexTask = nil
@@ -615,7 +620,8 @@ final class Workspace {
 
     private func folderChanged(_ events: [FolderWatcher.Event]) {
         guard let root else { return }
-        let change = Self.classify(events, rootPath: Self.canonical(Paths.key(root)), known: { self.treePaths },
+        let change = Self.classify(events, rootPath: Self.canonical(Paths.key(root)), generated: generatedFolders,
+                                   known: { self.treePaths },
                                    exists: { FileManager.default.fileExists(atPath: $0) })
         // A file written in place changes the index but not the tree: no need to scan the folder again.
         if change.rescan { refreshTree() } else if change.reindex { rebuildIndex() }
@@ -649,8 +655,9 @@ final class Workspace {
     /// only asked when needed. A file that is in the tree and still exists has changed its contents,
     /// however the change is reported: an atomic save (a new file renamed over the old one) looks
     /// like a rename, and must not cost a scan of the whole folder each time.
-    nonisolated static func classify(_ events: [FolderWatcher.Event], rootPath: String, known: () -> Set<String>,
-                                     exists: (String) -> Bool) -> FolderChange {
+    /// `generated` gives the folders the last scan left out because of a marker (`FileNode.generatedMarkers`).
+    nonisolated static func classify(_ events: [FolderWatcher.Event], rootPath: String, generated: Set<String> = [],
+                                     known: () -> Set<String>, exists: (String) -> Bool) -> FolderChange {
         var change = FolderChange()
         var knownPaths: Set<String>?
         for event in events {
@@ -660,6 +667,7 @@ final class Workspace {
             let relative = String(path.dropFirst(rootPath.count).drop { $0 == "/" })
             let parts = relative.split(separator: "/")
             if parts.contains(where: { $0.hasPrefix(".") || FileNode.skipped.contains(String($0)) }) { continue }
+            if !generated.isEmpty, parts.indices.contains(where: { generated.contains(parts[...$0].joined(separator: "/")) }) { continue }
             // Only Markdown files and folders change what the tree shows.
             if event.isDirectory {
                 change.rescan = true
@@ -744,7 +752,8 @@ final class Workspace {
         let now = Date()
         if treeTask == nil || firstPendingScan == nil { firstPendingScan = now }
         let overdue = !initial && now.timeIntervalSince(firstPendingScan ?? now) > 1.5
-        if overdue, treeTask != nil { return }
+        if overdue, treeTask != nil { rescanPending = true; return }
+        rescanPending = false
         treeTask?.cancel()
         treeTask = Task { [weak self] in
             if !initial { try? await Task.sleep(for: .milliseconds(250)) }
@@ -756,8 +765,10 @@ final class Workspace {
             self.firstPendingScan = nil
             if self.tree != result.nodes { self.tree = result.nodes }
             if self.treeTruncated != result.truncated { self.treeTruncated = result.truncated }
+            self.generatedFolders = result.generated
             self.rebuildIndex()
             if initial && self.fileURL == nil { self.openDefaultFile() }
+            if self.rescanPending { self.refreshTree() }
         }
     }
 

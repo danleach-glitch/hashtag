@@ -117,16 +117,22 @@ nonisolated struct FileNode: Identifiable, Hashable, Sendable {
     var name: String { url.lastPathComponent }
     var isFolder: Bool { children != nil }
 
-    static let skipped: Set<String> = ["node_modules", "DerivedData", "build", "dist", ".build", "Pods", "vendor"]
+    static let skipped: Set<String> = ["node_modules", "DerivedData", "build", "dist", ".build", "Pods", "vendor",
+                                       "__pycache__", "site-packages"]
+    /// A folder holding one of these is generated (Cargo's `target`, a Python virtual environment), whatever its name.
+    static let generatedMarkers = ["CACHEDIR.TAG", "pyvenv.cfg"]
 
     /// Scans for Markdown, looking at no more than 30,000 entries; `truncated` says it stopped early.
-    nonisolated static func scan(_ root: URL) -> (nodes: [FileNode], truncated: Bool) {
+    /// `generated` lists the folders left out because of a marker, as paths relative to `root`.
+    nonisolated static func scan(_ root: URL) -> (nodes: [FileNode], truncated: Bool, generated: Set<String>) {
         var budget = 30_000
-        let nodes = scan(root, depth: 0, budget: &budget)
-        return (nodes, budget <= 0)
+        var generated: Set<String> = []
+        let nodes = scan(root, relative: "", depth: 0, budget: &budget, generated: &generated)
+        return (nodes, budget <= 0, generated)
     }
 
-    private nonisolated static func scan(_ dir: URL, depth: Int, budget: inout Int) -> [FileNode] {
+    private nonisolated static func scan(_ dir: URL, relative: String, depth: Int, budget: inout Int,
+                                         generated: inout Set<String>) -> [FileNode] {
         guard depth < 14, budget > 0, !Task.isCancelled,
               let items = try? FileManager.default.contentsOfDirectory(
                 at: dir, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
@@ -140,7 +146,12 @@ nonisolated struct FileNode: Identifiable, Hashable, Sendable {
             let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
             if values?.isDirectory == true {
                 if values?.isPackage == true || skipped.contains(url.lastPathComponent) { continue }
-                let kids = scan(url, depth: depth + 1, budget: &budget)
+                let path = relative.isEmpty ? url.lastPathComponent : relative + "/" + url.lastPathComponent
+                if generatedMarkers.contains(where: { FileManager.default.fileExists(atPath: url.appending(path: $0).path) }) {
+                    generated.insert(path)
+                    continue
+                }
+                let kids = scan(url, relative: path, depth: depth + 1, budget: &budget, generated: &generated)
                 if !kids.isEmpty { folders.append(FileNode(url: url, children: kids)) }
             } else if Markdown.isMarkdown(url) {
                 files.append(FileNode(url: url, children: nil))

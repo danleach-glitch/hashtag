@@ -121,5 +121,31 @@ extension DebugSnapshot {
             NSLog("Hashtag settings snapshot written")
         }
     }
+
+    /// `HASHTAG_MENU_CHECK=1` logs the File menu (titles and shortcuts), then presses ⌘W through the
+    /// menu bar and logs how many document windows are left, so Close can be checked without a screen.
+    static func checkMenusIfRequested() {
+        guard ProcessInfo.processInfo.environment["HASHTAG_MENU_CHECK"] != nil else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            let file = NSApp.mainMenu?.items.first { $0.title == "File" }?.submenu
+            for item in file?.items ?? [] where !item.isSeparatorItem {
+                NSLog("Hashtag menu: File › \(item.title) [\(item.keyEquivalentModifierMask.rawValue) \(item.keyEquivalent)]")
+            }
+            let before = AppController.shared.controllers.count
+            NSApp.activate()
+            AppController.shared.controllers.last?.window?.makeKeyAndOrderFront(nil)
+            try? await Task.sleep(for: .seconds(0.5))
+            NSLog("Hashtag menu: key window \(NSApp.keyWindow?.title ?? "none"), main \(NSApp.mainWindow?.title ?? "none")")
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                                            windowNumber: NSApp.keyWindow?.windowNumber ?? 0, context: nil,
+                                            characters: "w", charactersIgnoringModifiers: "w", isARepeat: false, keyCode: 13) {
+                let handled = NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
+                try? await Task.sleep(for: .seconds(1))
+                NSLog("Hashtag menu: ⌘W handled \(handled), windows \(before) → \(AppController.shared.controllers.count), visible \(NSApp.windows.filter(\.isVisible).map(\.title))")
+            }
+            NSApp.terminate(nil)
+        }
+    }
 }
 #endif

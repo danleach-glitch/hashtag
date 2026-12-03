@@ -26,6 +26,16 @@ final class AppController {
         default: break
         }
         let url = url.standardizedFileURL
+        // Gone since it was listed (Open Recent, the Welcome screen): say so, rather than doing nothing.
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            Recents.shared.refresh()
+            NSApp.activate()
+            let alert = NSAlert()
+            alert.messageText = "Hashtag didn’t open “\(url.lastPathComponent)”"
+            alert.informativeText = "It isn’t there any more:\n\n\(url.path.replacingOccurrences(of: Paths.home, with: "~"))"
+            alert.runModal()
+            return
+        }
         guard Access.ensure(url, reason: "Hashtag needs your permission to open “\(url.lastPathComponent)”.") else { return }
         Access.used(url)
         var isDir: ObjCBool = false
@@ -323,24 +333,47 @@ final class AppController {
     // MARK: Session
 
     private let sessionKey = "openWorkspaces"
+    /// For folder windows: the file each was showing, by folder path, so it reopens where you were.
+    private let sessionFilesKey = "openWorkspaceFiles"
 
     func saveSession() {
         // Not the guide or licences opened from Help and About: those belong to the app, not the session.
-        let paths = controllers.compactMap { ($0.workspace.root ?? $0.workspace.fileURL) }
-            .filter { !Workspace.isBundled($0) }.map(\.path)
-        UserDefaults.standard.set(paths, forKey: sessionKey)
+        let workspaces = controllers.map(\.workspace).filter { ws in
+            (ws.root ?? ws.fileURL).map { !Workspace.isBundled($0) } ?? false
+        }
+        UserDefaults.standard.set(workspaces.compactMap { ($0.root ?? $0.fileURL)?.path }, forKey: sessionKey)
+        var files: [String: String] = [:]
+        for ws in workspaces {
+            if let root = ws.root, let file = ws.fileURL, !Workspace.isBundled(file) { files[root.path] = file.path }
+        }
+        UserDefaults.standard.set(files, forKey: sessionFilesKey)
+    }
+
+    private var sessionFiles: [String: String] {
+        UserDefaults.standard.dictionary(forKey: sessionFilesKey) as? [String: String] ?? [:]
     }
 
     /// Paths (as `Paths.key`) the next launch will reopen, so housekeeping leaves them alone.
     var sessionKeys: Set<String> {
-        Set((UserDefaults.standard.stringArray(forKey: sessionKey) ?? []).map { Paths.key(URL(filePath: $0)) })
+        let paths = (UserDefaults.standard.stringArray(forKey: sessionKey) ?? []) + sessionFiles.values
+        return Set(paths.map { Paths.key(URL(filePath: $0)) })
     }
 
     func restoreOrWelcome() {
         let paths = UserDefaults.standard.stringArray(forKey: sessionKey) ?? []
+        let files = sessionFiles
         // (Only what it may still read: a relaunch never opens a run of permission questions.)
-        let urls = paths.map { URL(filePath: $0) }.filter { Access.covers($0) && FileManager.default.fileExists(atPath: $0.path) }
-        if urls.isEmpty { newWindow() } else { open(urls) }
+        let readable = { (url: URL) in Access.covers(url) && FileManager.default.fileExists(atPath: url.path) }
+        let urls = paths.map { URL(filePath: $0) }.filter(readable)
+        if urls.isEmpty { newWindow(); return }
+        for url in urls {
+            open(url)
+            // A folder window goes back to the file it was showing, not the folder's README.
+            guard let file = files[url.path].map({ URL(filePath: $0) }), readable(file),
+                  let window = controllers.first(where: { $0.workspace.root.map(Paths.same(url.standardizedFileURL)) ?? false })
+            else { continue }
+            window.workspace.open(file, recordHistory: false)
+        }
     }
 
     func confirmQuit() -> Bool {

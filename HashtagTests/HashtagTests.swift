@@ -109,10 +109,25 @@ private struct TempDir: ~Copyable {
         _ = try dir.file("guides/intro.md", "#")
         _ = try dir.file("node_modules/pkg/README.md", "#")
         _ = try dir.file("notes.txt", "not markdown")
-        let (nodes, truncated) = FileNode.scan(dir.url)
+        let (nodes, truncated, _) = FileNode.scan(dir.url)
         let names = FileNode.flatten(nodes).map(\.lastPathComponent).sorted()
         #expect(names == ["README.md", "intro.md"])
         #expect(!truncated)
+    }
+
+    @Test func scanSkipsFoldersMarkedAsGenerated() throws {
+        let dir = try TempDir()
+        _ = try dir.file("README.md", "#")
+        _ = try dir.file("target/CACHEDIR.TAG", "Signature: 8a477f597d28d172789f06886806bc55")
+        _ = try dir.file("target/doc/crate.md", "#")
+        _ = try dir.file("tools/env/pyvenv.cfg", "home = /usr/bin")
+        _ = try dir.file("tools/env/lib/pkg/README.md", "#")
+        _ = try dir.file("tools/notes.md", "#")
+        _ = try dir.file("app/__pycache__/x.md", "#")
+        let (nodes, _, generated) = FileNode.scan(dir.url)
+        let names = FileNode.flatten(nodes).map(\.lastPathComponent).sorted()
+        #expect(names == ["README.md", "notes.md"])
+        #expect(generated == ["target", "tools/env"])
     }
 
     @Test func linksOnlyOpenPlainDocuments() throws {
@@ -580,7 +595,7 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
     let known: Set<String> = ["a.md", "docs/b.md"]
     var asked = 0
     func classify(_ events: [Event], gone: Set<String> = []) -> Workspace.FolderChange {
-        Workspace.classify(events, rootPath: "/r", known: { asked += 1; return known }, exists: { !gone.contains($0) })
+        Workspace.classify(events, rootPath: "/r", generated: ["target", "tools/env"], known: { asked += 1; return known }, exists: { !gone.contains($0) })
     }
     func change(rescan: Bool = false, reindex: Bool = false, other: Bool = false) -> Workspace.FolderChange {
         .init(rescan: rescan, reindex: reindex, other: other)
@@ -603,6 +618,11 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
     #expect(classify([Event(path: "/r/.git/x.md", isDirectory: false, structural: true),
                       Event(path: "/r/node_modules/p/README.md", isDirectory: false, structural: true),
                       Event(path: "/rr/a.md", isDirectory: false, structural: true)]) == change())
+    // Folders the scan found to be generated (a Cargo target, a virtual environment), and what's in them.
+    #expect(classify([Event(path: "/r/target/debug/deps", isDirectory: true, structural: true),
+                      Event(path: "/r/target", isDirectory: true, structural: false),
+                      Event(path: "/r/tools/env/lib/x.md", isDirectory: false, structural: true)]) == change())
+    #expect(classify([Event(path: "/r/tools/notes.md", isDirectory: false, structural: false)]) == change(reindex: true))
     // FSEvents spells /tmp as /private/tmp.
     #expect(Workspace.classify([Event(path: "/private/tmp/r/a.md", isDirectory: false, structural: true)], rootPath: "/tmp/r",
                                known: { ["a.md"] }, exists: { _ in true }) == change(reindex: true))
