@@ -366,19 +366,24 @@ struct WelcomeView: View {
                 Text("A quiet place to read Markdown.")
                     .foregroundStyle(.secondary)
             }
-            HStack(spacing: 12) {
-                Button("Open File…") { AppController.shared.showOpenPanel(folders: false) }
-                    .buttonStyle(.borderedProminent)
-                Button("Open Folder…") { AppController.shared.showOpenPanel(folders: true) }
-            }
-            .controlSize(.large)
-            HStack(spacing: 16) {
-                Button("Read the Guide") { ProjectLinks.show(.guide) }
-                if ProjectLinks.sampleFolder != nil {
-                    Button("Try the Sample Folder") { ProjectLinks.showSampleFolder() }
+            // The ways in, together: open your own, or learn with the guide and the Sample Folder.
+            VStack(spacing: 14) {
+                HStack(spacing: 12) {
+                    Button("Open File…") { AppController.shared.showOpenPanel(folders: false) }
+                        .buttonStyle(.borderedProminent)
+                    Button("Open Folder…") { AppController.shared.showOpenPanel(folders: true) }
                 }
+                .controlSize(.large)
+                HStack(spacing: 16) {
+                    if ProjectLinks.bundled(.guide) != nil {
+                        Button("Read the Guide") { ProjectLinks.show(.guide) }
+                    }
+                    if ProjectLinks.sampleFolder != nil {
+                        Button("Try the Sample Folder") { ProjectLinks.showSampleFolder() }
+                    }
+                }
+                .buttonStyle(.link)
             }
-            .buttonStyle(.link)
 
             let recents = Recents.shared.urls
             if !recents.isEmpty {
