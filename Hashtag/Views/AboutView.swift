@@ -19,6 +19,15 @@ enum ProjectLinks {
     static func show(_ doc: Doc) {
         if let url = bundled(doc) { AppController.shared.open(url, addToRecents: false) }
     }
+    /// A small folder of notes to try the sidebar, tags, links and graph on. Read only, like the docs.
+    static var sampleFolder: URL? {
+        guard let url = Bundle.main.resourceURL?.appending(path: "web/docs/Sample Folder", directoryHint: .isDirectory),
+              FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
+    }
+    static func showSampleFolder() {
+        if let url = sampleFolder { AppController.shared.open(url, addToRecents: false) }
+    }
 }
 
 final class AboutWindowController: NSWindowController {

@@ -290,6 +290,10 @@ final class AppController {
             window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: last.frame.minX, y: last.frame.maxY)))
         }
         controllers.append(controller)
+        if let intro = introWindow, intro.isVisible, let window = controller.window {
+            intro.addTabbedWindow(window, ordered: .above)
+            introWindow = nil
+        }
         controller.showWindow(nil)
     }
 
@@ -359,8 +363,33 @@ final class AppController {
         return Set(paths.map { Paths.key(URL(filePath: $0)) })
     }
 
+    /// Set once a launch has had the chance to show the guide (or had no need to).
+    private let introducedKey = "introducedGuide"
+    /// The guide a first launch opened, for a short while: a file that arrives from Finder just
+    /// after joins it as a tab instead of opening a second window.
+    private weak var introWindow: NSWindow?
+
+    /// What a launch with nothing handed to it does. The guide only for someone new: never in place
+    /// of windows to restore, and not for anyone with recent files (they've used Hashtag before).
+    nonisolated static func showsGuide(introduced: Bool, hasSession: Bool, hasRecents: Bool) -> Bool {
+        !introduced && !hasSession && !hasRecents
+    }
+
+    /// A launch that opened something itself (a file from Finder, a link) counts as introduced, so
+    /// the guide never turns up later in place of the windows that launch left open.
+    func markIntroduced() { UserDefaults.standard.set(true, forKey: introducedKey) }
+
     func restoreOrWelcome() {
         let paths = UserDefaults.standard.stringArray(forKey: sessionKey) ?? []
+        let introduced = UserDefaults.standard.bool(forKey: introducedKey)
+        markIntroduced()
+        if Self.showsGuide(introduced: introduced, hasSession: !paths.isEmpty, hasRecents: !Recents.shared.urls.isEmpty),
+           ProjectLinks.bundled(.guide) != nil {
+            ProjectLinks.show(.guide)
+            introWindow = controllers.last?.window
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.introWindow = nil }
+            return
+        }
         let files = sessionFiles
         // (Only what it may still read: a relaunch never opens a run of permission questions.)
         let readable = { (url: URL) in Access.covers(url) && FileManager.default.fileExists(atPath: url.path) }

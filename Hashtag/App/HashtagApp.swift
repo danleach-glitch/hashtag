@@ -46,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Files opened from Finder arrive around launch; only restore if none did.
         DispatchQueue.main.async {
-            if AppController.shared.controllers.isEmpty { AppController.shared.restoreOrWelcome() }
+            if AppController.shared.controllers.isEmpty { AppController.shared.restoreOrWelcome() } else { AppController.shared.markIntroduced() }
         }
         #if DEBUG
         DebugSnapshot.scheduleIfRequested()
@@ -123,7 +123,7 @@ enum Actions {
         panel.canCreateDirectories = true
         let base = ws.fileURL?.deletingPathExtension().lastPathComponent ?? "Document"
         panel.nameFieldStringValue = "\(base).\(ext)"
-        if let dir = ws.fileURL?.deletingLastPathComponent() { panel.directoryURL = dir }
+        if let dir = ws.saveFolder { panel.directoryURL = dir }
         return panel.runModal() == .OK ? panel.url : nil
     }
 
@@ -174,6 +174,7 @@ struct HashtagCommands: Commands {
         CommandGroup(replacing: .help) {
             Button("Hashtag Guide") { ProjectLinks.show(.guide) }
                 .keyboardShortcut("?")
+            Button("Sample Folder") { ProjectLinks.showSampleFolder() }
             Button("Release Notes") { ProjectLinks.show(.releaseNotes) }
             Divider()
             Button("Feedback on GitHub") { NSWorkspace.shared.open(ProjectLinks.issues) }
@@ -225,9 +226,10 @@ struct HashtagCommands: Commands {
                 // Favourites belong to a folder: say so where the item is dimmed.
                 .help(ws?.root == nil ? "Open a folder to keep favourites in it"
                       : (ws?.fileURL).map { ws?.contains($0) ?? false } == false ? "Favourites are kept per folder, and this file is outside the open folder" : "")
+            // Not for the app's own documents: Finder would open the inside of the app.
             Button("Reveal in Finder") { ws?.revealInFinder() }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
-                .disabled(ws?.isEmpty ?? true)
+                .disabled(ws?.isEmpty ?? true || readOnly)
         }
 
         CommandGroup(replacing: .printItem) {

@@ -110,8 +110,18 @@ final class Workspace {
             if mode != .edit, previewStale { render(preserveScroll: true) }
         }
     }
-    /// The open file is one of the documents bundled with the app (the guide, release notes, licences).
-    var isReadOnly: Bool { fileKey.map { $0.hasPrefix(Self.bundlePrefix) } ?? false }
+    /// The open file, or with none open the folder, is one of the documents bundled with the app (the
+    /// guide, release notes, licences, the Sample Folder).
+    var isReadOnly: Bool {
+        if let fileKey { return fileKey.hasPrefix(Self.bundlePrefix) }
+        return root.map(Self.isBundled) ?? false
+    }
+    /// Where Save As and Export start: beside the file, but never inside the app (a copy saved there
+    /// would break its signature, or simply fail), so Documents for the bundled documents.
+    var saveFolder: URL? {
+        isReadOnly ? URL(filePath: Paths.home).appending(path: "Documents", directoryHint: .isDirectory)
+            : fileURL?.deletingLastPathComponent()
+    }
     /// Judged by where the path really leads: a symlink elsewhere that points into the app is
     /// still one of the app's documents, and must not become a way to edit them.
     static func isBundled(_ url: URL) -> Bool { Paths.key(url).hasPrefix(bundlePrefix) }
@@ -512,7 +522,7 @@ final class Workspace {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(importedAs: "net.daringfireball.markdown")]
         panel.nameFieldStringValue = fileURL?.lastPathComponent ?? "Untitled.md"
-        panel.directoryURL = fileURL?.deletingLastPathComponent()
+        panel.directoryURL = saveFolder
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try text.write(to: url, atomically: true, encoding: .utf8)
@@ -857,7 +867,15 @@ final class Workspace {
 
     // MARK: Favourites and recent files (per folder)
 
-    private var folderPrefsKey: String? { root.map { "folder:" + Paths.key($0) } }
+    /// A folder inside the app (the Sample Folder) is keyed by its place in the bundle, not on disk:
+    /// the app can move (or a Debug build sit in a scratch folder) and its settings shouldn't be left
+    /// behind under a path that no longer exists.
+    private var folderPrefsKey: String? {
+        guard let root else { return nil }
+        let key = Paths.key(root)
+        if key.hasPrefix(Self.bundlePrefix) { return "folder:@app/" + key.dropFirst(Self.bundlePrefix.count) }
+        return "folder:" + key
+    }
 
     private func loadFolderPrefs() {
         guard let key = folderPrefsKey, let root else { favourites = []; recentInFolder = []; return }
@@ -892,7 +910,8 @@ final class Workspace {
     /// Run at launch, off the main thread: forget per-folder settings for folders that are gone.
     @concurrent static func pruneFolderPrefs() async {
         let defaults = UserDefaults.standard
-        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("folder:") {
+        // (`folder:@app/…` is a folder inside the app, which is always there.)
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("folder:") && !key.hasPrefix("folder:@app/") {
             if folderIsGone(String(key.dropFirst("folder:".count))) { defaults.removeObject(forKey: key) }
         }
     }

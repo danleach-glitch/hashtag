@@ -7,7 +7,9 @@ tags: [guide, help]
 
 Hashtag is a light, fast Markdown reader and editor for macOS. It is built for reading first. Open a file or a whole folder and Hashtag shows it as a clean page. The page stays up to date while other apps, or an AI agent, write to it, and Hashtag helps you find your way around.
 
-This guide covers everything the app does. Open it any time from **Help → Hashtag Guide** (⌘?).
+This guide covers everything the app does. The first time you start Hashtag with nothing to open, it shows this guide. Open it again any time from **Help → Hashtag Guide** (⌘?) or **Read the Guide** on the Welcome screen.
+
+To try things out before opening your own files, choose **Help → Sample Folder**. It's a few linked notes, with tags and a diagram, that open for reading only.
 
 > [!TIP]
 > Press **⌘K** and type a few letters of any heading in this guide to jump straight to it.
@@ -36,11 +38,12 @@ This guide covers everything the app does. Open it any time from **Help → Hash
 
 ## Quick start
 
-1. **Open a folder of Markdown.** Choose **File → Open…** (⌘O) and pick a folder, such as a project, a notes folder or a docs folder. Its files appear in the sidebar, and its `README.md` or `index.md` opens first.
-2. **Jump around.** Press **⌘K** and type a few letters of a file name or heading. Press Return to go there.
-3. **Read comfortably.** Press **⌘+** or **⌘−** to change the text size. Open **Settings** (⌘,) to choose a font, a line width and light or dark.
-4. **Leave it open.** When the file changes on disk (you save it in another editor, or an agent writes to it), the page updates by itself and keeps your place.
-5. **Edit when you need to.** Press **⌘2** for Split (source beside the page) or **⌘3** for Edit. Press **⌘S** to save and **⌘1** to go back to reading.
+1. **Try the Sample Folder.** Choose **Help → Sample Folder** (or **Try the Sample Folder** on the Welcome screen) for a few linked notes to practise on. They open for reading only, so nothing there can go wrong.
+2. **Open a folder of Markdown.** Choose **File → Open…** (⌘O) and pick a folder, such as a project, a notes folder or a docs folder. Its files appear in the sidebar, and its `README.md` or `index.md` opens first.
+3. **Jump around.** Press **⌘K** and type a few letters of a file name or heading. Press Return to go there.
+4. **Read comfortably.** Press **⌘+** or **⌘−** to change the text size. Open **Settings** (⌘,) to choose a font, a line width and light or dark.
+5. **Leave it open.** When the file changes on disk (you save it in another editor, or an agent writes to it), the page updates by itself and keeps your place.
+6. **Edit when you need to.** Press **⌘2** for Split (source beside the page) or **⌘3** for Edit. Press **⌘S** to save and **⌘1** to go back to reading.
 
 > [!NOTE]
 > Hashtag can only read the files and folders you open or allow. If a picture or a link needs a folder you haven't allowed, Hashtag asks. See [Folders Hashtag may read](#folders-hashtag-may-read).
@@ -59,7 +62,7 @@ Opening a **folder** gives you the sidebar: every Markdown file in it, its tags,
 
 Opening a **single file** shows just that file. The sidebar offers to open the folder it lives in.
 
-The **Welcome screen** appears in a window with nothing open. It lists your recent files and folders, and has **Open File…** and **Open Folder…** buttons. You can also drop a file or folder onto it.
+The **Welcome screen** appears in a window with nothing open. It lists your recent files and folders, and has **Open File…** and **Open Folder…** buttons. You can also drop a file or folder onto it. Below the buttons, **Read the Guide** opens this guide and **Try the Sample Folder** opens a small folder of notes to explore.
 
 Hashtag reopens the windows you had last time, each at the place you stopped reading.
 
@@ -520,9 +523,11 @@ The Share menu passes Hashtag the file's location but not permission to read it.
 
 ## Help and feedback
 
+- **Help → Hashtag Guide** (⌘?) opens this guide.
+- **Help → Sample Folder** opens a few example notes to try the sidebar, tags, links and graph on.
+- **Help → Release Notes** lists what changed in each version.
 - **Help → Feedback on GitHub** opens the project's issue tracker.
 - **Help → Report a Problem…** starts a new report.
-- **Help → Release Notes** lists what changed in each version.
 - **Help → Hashtag on GitHub** opens the source.
 
 Hashtag is open source under the MIT licence. **About Hashtag** has:

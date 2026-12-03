@@ -2,7 +2,7 @@
 
 A light, fast Markdown reader and editor for macOS 26 and later. Built for reading first: open a file or a whole folder and get a clean page that stays up to date while other apps, or an AI agent, write to it.
 
-**[Read the guide](docs/Guide.md)** for everything it does. In the app it's under Help → Hashtag Guide (⌘?).
+**[Read the guide](docs/Guide.md)** for everything it does. In the app it's under Help → Hashtag Guide (⌘?). It opens by itself the first time you start Hashtag, and Help → Sample Folder has a few linked notes to try things on.
 
 ## What it does
 
@@ -91,7 +91,7 @@ Release builds run in the App Store sandbox; Debug builds and the tests don't, s
 | `HashtagShare/` | Share menu extension |
 | `HashtagTests/`, `web/test/` | Tests |
 | `docs/Guide.md` | The user guide (also bundled into the app) |
-| `Demo/` | A sample folder to try things on |
+| `docs/Sample Folder/` | Example notes bundled into the app (Help → Sample Folder) |
 
 ## Licence
 

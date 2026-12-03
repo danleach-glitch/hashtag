@@ -390,6 +390,8 @@ final class Recents {
     }
 
     static func add(_ url: URL) {
+        // The guide and Sample Folder belong to the app: Help and the Welcome screen reach them.
+        guard !Workspace.isBundled(url) else { return }
         var list = UserDefaults.standard.stringArray(forKey: key) ?? []
         list.removeAll { $0 == url.path }
         list.insert(url.path, at: 0)

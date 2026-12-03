@@ -143,6 +143,7 @@ struct WorkspaceView: View {
                 Button("Copy Link to This Section") { workspace.copySectionLink() }
                 Divider()
                 Button("Reveal in Finder") { workspace.revealInFinder() }
+                    .disabled(workspace.isReadOnly)
                 if let url = workspace.fileURL {
                     Divider()
                     ShareLink("Share File…", item: url)
@@ -365,12 +366,24 @@ struct WelcomeView: View {
                 Text("A quiet place to read Markdown.")
                     .foregroundStyle(.secondary)
             }
-            HStack(spacing: 12) {
-                Button("Open File…") { AppController.shared.showOpenPanel(folders: false) }
-                    .buttonStyle(.borderedProminent)
-                Button("Open Folder…") { AppController.shared.showOpenPanel(folders: true) }
+            // The ways in, together: open your own, or learn with the guide and the Sample Folder.
+            VStack(spacing: 14) {
+                HStack(spacing: 12) {
+                    Button("Open File…") { AppController.shared.showOpenPanel(folders: false) }
+                        .buttonStyle(.borderedProminent)
+                    Button("Open Folder…") { AppController.shared.showOpenPanel(folders: true) }
+                }
+                .controlSize(.large)
+                HStack(spacing: 16) {
+                    if ProjectLinks.bundled(.guide) != nil {
+                        Button("Read the Guide") { ProjectLinks.show(.guide) }
+                    }
+                    if ProjectLinks.sampleFolder != nil {
+                        Button("Try the Sample Folder") { ProjectLinks.showSampleFolder() }
+                    }
+                }
+                .buttonStyle(.link)
             }
-            .controlSize(.large)
 
             let recents = Recents.shared.urls
             if !recents.isEmpty {
