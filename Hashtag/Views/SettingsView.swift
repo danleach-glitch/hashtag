@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 final class SettingsWindowController: NSWindowController {
     static let shared = SettingsWindowController()
 
-    enum Pane: Int { case reading, editor, general }
+    enum Pane: Int { case general, reading, editor }
 
     private init() {
         let tabs = NSTabViewController()
@@ -13,17 +13,19 @@ final class SettingsWindowController: NSWindowController {
         func pane(_ title: String, _ symbol: String, _ view: some View) -> NSTabViewItem {
             let host = NSHostingController(rootView: view.environment(AppSettings.shared))
             host.sizingOptions = .preferredContentSize
+            // A toolbar-style tab view titles the window after the selected pane's controller.
+            host.title = title
             let item = NSTabViewItem(viewController: host)
             item.label = title
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
             return item
         }
+        tabs.addTabViewItem(pane("General", "gearshape", GeneralSettings()))
         tabs.addTabViewItem(pane("Reading", "textformat", ReadingSettings()))
         tabs.addTabViewItem(pane("Editor", "square.and.pencil", EditorSettings()))
-        tabs.addTabViewItem(pane("General", "gearshape", GeneralSettings()))
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable]
-        window.title = "Reading"
+        window.title = "General"
         window.isReleasedWhenClosed = false
         super.init(window: window)
     }
