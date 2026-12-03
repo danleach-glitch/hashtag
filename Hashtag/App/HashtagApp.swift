@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         DebugSnapshot.scheduleIfRequested()
         DebugSnapshot.captureSettingsIfRequested()
+        DebugSnapshot.checkMenusIfRequested()
         DebugSnapshot.captureAboutIfRequested()
         #endif
     }
@@ -202,7 +203,7 @@ struct HashtagCommands: Commands {
             }
         }
 
-        CommandGroup(replacing: .saveItem) {
+        CommandGroup(after: .saveItem) {
             Button("Save") { ws?.save() }
                 .keyboardShortcut("s")
                 .disabled(!hasFile || readOnly)
