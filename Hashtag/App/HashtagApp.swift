@@ -123,7 +123,7 @@ enum Actions {
         panel.canCreateDirectories = true
         let base = ws.fileURL?.deletingPathExtension().lastPathComponent ?? "Document"
         panel.nameFieldStringValue = "\(base).\(ext)"
-        if let dir = ws.fileURL?.deletingLastPathComponent() { panel.directoryURL = dir }
+        if let dir = ws.saveFolder { panel.directoryURL = dir }
         return panel.runModal() == .OK ? panel.url : nil
     }
 
@@ -226,9 +226,10 @@ struct HashtagCommands: Commands {
                 // Favourites belong to a folder: say so where the item is dimmed.
                 .help(ws?.root == nil ? "Open a folder to keep favourites in it"
                       : (ws?.fileURL).map { ws?.contains($0) ?? false } == false ? "Favourites are kept per folder, and this file is outside the open folder" : "")
+            // Not for the app's own documents: Finder would open the inside of the app.
             Button("Reveal in Finder") { ws?.revealInFinder() }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
-                .disabled(ws?.isEmpty ?? true)
+                .disabled(ws?.isEmpty ?? true || readOnly)
         }
 
         CommandGroup(replacing: .printItem) {

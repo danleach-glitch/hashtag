@@ -116,6 +116,12 @@ final class Workspace {
         if let fileKey { return fileKey.hasPrefix(Self.bundlePrefix) }
         return root.map(Self.isBundled) ?? false
     }
+    /// Where Save As and Export start: beside the file, but never inside the app (a copy saved there
+    /// would break its signature, or simply fail), so Documents for the bundled documents.
+    var saveFolder: URL? {
+        isReadOnly ? URL(filePath: Paths.home).appending(path: "Documents", directoryHint: .isDirectory)
+            : fileURL?.deletingLastPathComponent()
+    }
     /// Judged by where the path really leads: a symlink elsewhere that points into the app is
     /// still one of the app's documents, and must not become a way to edit them.
     static func isBundled(_ url: URL) -> Bool { Paths.key(url).hasPrefix(bundlePrefix) }
@@ -516,7 +522,7 @@ final class Workspace {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(importedAs: "net.daringfireball.markdown")]
         panel.nameFieldStringValue = fileURL?.lastPathComponent ?? "Untitled.md"
-        panel.directoryURL = fileURL?.deletingLastPathComponent()
+        panel.directoryURL = saveFolder
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try text.write(to: url, atomically: true, encoding: .utf8)

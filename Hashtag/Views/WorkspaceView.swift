@@ -143,6 +143,7 @@ struct WorkspaceView: View {
                 Button("Copy Link to This Section") { workspace.copySectionLink() }
                 Divider()
                 Button("Reveal in Finder") { workspace.revealInFinder() }
+                    .disabled(workspace.isReadOnly)
                 if let url = workspace.fileURL {
                     Divider()
                     ShareLink("Share File…", item: url)

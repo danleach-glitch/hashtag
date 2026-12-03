@@ -213,7 +213,9 @@ private struct FileRow: View {
 private struct PathMenu: View {
     let url: URL
     var body: some View {
-        Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        if !Workspace.isBundled(url) {
+            Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        }
         Button("Copy Path") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(url.path, forType: .string)
