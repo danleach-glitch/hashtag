@@ -7,7 +7,7 @@ tags: [guide, help]
 
 Hashtag is a light, fast Markdown reader and editor for macOS. It is built for reading first. Open a file or a whole folder and Hashtag shows it as a clean page. The page stays up to date while other apps, or an AI agent, write to it, and Hashtag helps you find your way around.
 
-This guide covers everything the app does. It opens by itself the first time you start Hashtag. Open it again any time from **Help → Hashtag Guide** (⌘?) or **Read the Guide** on the Welcome screen.
+This guide covers everything the app does. The first time you start Hashtag with nothing to open, it shows this guide. Open it again any time from **Help → Hashtag Guide** (⌘?) or **Read the Guide** on the Welcome screen.
 
 To try things out before opening your own files, choose **Help → Sample Folder**. It's a few linked notes, with tags and a diagram, that open for reading only.
 

@@ -46,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Files opened from Finder arrive around launch; only restore if none did.
         DispatchQueue.main.async {
-            if AppController.shared.controllers.isEmpty { AppController.shared.restoreOrWelcome() }
+            if AppController.shared.controllers.isEmpty { AppController.shared.restoreOrWelcome() } else { AppController.shared.markIntroduced() }
         }
         #if DEBUG
         DebugSnapshot.scheduleIfRequested()
