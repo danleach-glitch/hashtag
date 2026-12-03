@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Network
 import Testing
@@ -1307,8 +1308,13 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
     }
 
     @Test func picturesWorthALookCanBeOpenedAndAreNamed() async throws {
+        // PNGs, not SVGs: WebKit on macOS 26 scales an SVG's natural size down to the page width.
         func picture(_ width: Int, _ height: Int, alt: String = "") -> String {
-            "<img alt=\"\(alt)\" src=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='\(width)' height='\(height)'/%3E\">"
+            let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
+                                          samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                          bytesPerRow: 0, bitsPerPixel: 0)!
+            let png = bitmap.representation(using: .png, properties: [:])!
+            return "<img alt=\"\(alt)\" src=\"data:image/png;base64,\(png.base64EncodedString())\">"
         }
         // A photo, a banner, a timeline strip, a badge, an icon, a hairline; then a described photo.
         let markdown = [picture(400, 300), picture(1200, 80), picture(900, 48), picture(120, 20), picture(64, 64), picture(2000, 10),
