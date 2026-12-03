@@ -4,12 +4,14 @@ import WebKit
 
 /// Debug builds only: `HASHTAG_SNAPSHOT=/path/shot.png` saves a picture of the front window a few
 /// seconds after launch (web content included), so the UI can be checked without screen recording access.
-/// `HASHTAG_MODE=split|edit`, `HASHTAG_FIND=text` and `HASHTAG_JS=<script>` set up the window first.
+/// `HASHTAG_MODE=split|edit`, `HASHTAG_FIND=text`, `HASHTAG_FOCUS=1` and `HASHTAG_JS=<script>` set up the window first;
+/// `HASHTAG_SNAPSHOT_SCALE=2` renders at Retina size on any screen (App Store screenshots).
 enum DebugSnapshot {
     static func scheduleIfRequested() {
         let env = ProcessInfo.processInfo.environment
         guard let path = env["HASHTAG_SNAPSHOT"] else { return }
         let delay = Double(env["HASHTAG_SNAPSHOT_DELAY"] ?? "") ?? 4
+        let scale = Double(env["HASHTAG_SNAPSHOT_SCALE"] ?? "")
         Task {
             try? await Task.sleep(for: .seconds(1.5))
             if let ws = AppController.shared.controllers.last?.workspace {
@@ -24,12 +26,13 @@ enum DebugSnapshot {
                 if let q = env["HASHTAG_PALETTE"] { ws.paletteVisible = true; PaletteView.debugQuery = q }
                 if let q = env["HASHTAG_FIND"] { ws.findQuery = q; ws.showFind() }
                 if let q = env["HASHTAG_FOLDER_SEARCH"] { ws.sidebarTab = .search; ws.folderQuery = q; ws.runFolderSearch() }
+                if env["HASHTAG_FOCUS"] != nil { ws.focusMode = true }
             }
             if let path = env["HASHTAG_GRAPH"], let ws = AppController.shared.controllers.last?.workspace {
                 GraphWindowController.show(for: ws)
                 try? await Task.sleep(for: .seconds(delay + 3))
                 if let frame = NSApp.windows.first(where: { $0.title == "Graph" })?.contentView?.superview,
-                   let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) {
+                   let rep = bitmap(frame.bounds.size, scale: scale ?? frame.window?.backingScaleFactor ?? 2) {
                     frame.cacheDisplay(in: frame.bounds, to: rep)
                     try? rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: path))
                 }
@@ -55,36 +58,79 @@ enum DebugSnapshot {
         }
     }
 
+    /// A bitmap of `size` points at `scale` pixels per point.
+    static func bitmap(_ size: NSSize, scale: Double) -> NSBitmapImageRep? {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int((size.width * scale).rounded()),
+                                   pixelsHigh: Int((size.height * scale).rounded()), bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        rep?.size = size
+        return rep
+    }
+
     static func capture(to url: URL) async {
         guard let controller = AppController.shared.controllers.last, let window = controller.window,
               let content = window.contentView?.superview ?? window.contentView else { return }
+        if ProcessInfo.processInfo.environment["HASHTAG_SNAPSHOT_SCALE"] != nil {
+            // Caching can't draw the sidebar's selection material (it comes out as a black bar), so
+            // store screenshots show the rows unhighlighted. Only the row views change, not the selection.
+            func unhighlight(_ view: NSView) {
+                if let row = view as? NSTableRowView { row.isSelected = false }
+                view.subviews.forEach(unhighlight)
+            }
+            unhighlight(content)
+            try? await Task.sleep(for: .seconds(0.3))
+        }
         let bounds = content.bounds
-        guard let rep = content.bitmapImageRepForCachingDisplay(in: bounds) else { return }
+        // `HASHTAG_SNAPSHOT_SCALE=2` renders at Retina size on a 1x screen (App Store screenshots).
+        let scale = Double(ProcessInfo.processInfo.environment["HASHTAG_SNAPSHOT_SCALE"] ?? "") ?? window.backingScaleFactor
+        guard let rep = bitmap(bounds.size, scale: scale), let context = NSGraphicsContext(bitmapImageRep: rep) else { return }
         content.cacheDisplay(in: bounds, to: rep)
-        let image = NSImage(size: bounds.size)
-        image.addRepresentation(rep)
 
         let web = controller.workspace.renderer.webView
         if web.window != nil, !web.isHidden {
             let config = WKSnapshotConfiguration()
+            config.snapshotWidth = NSNumber(value: web.bounds.width * scale / window.backingScaleFactor)
             if let shot = try? await web.takeSnapshot(configuration: config) {
                 let frame = web.convert(web.bounds, to: content)
-                image.lockFocusFlipped(content.isFlipped)
-                shot.draw(in: frame)
-                image.unlockFocus()
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = context
+                shot.draw(in: content.isFlipped ? NSRect(x: frame.minX, y: bounds.height - frame.maxY, width: frame.width, height: frame.height) : frame)
+                NSGraphicsContext.restoreGraphicsState()
             }
         }
         // Child panels (the ⌘K palette) sit over the window.
         for child in window.childWindows ?? [] {
-            guard let view = child.contentView, let r = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
+            guard let view = child.contentView, let r = bitmap(view.bounds.size, scale: scale) else { continue }
             view.cacheDisplay(in: view.bounds, to: r)
             let origin = NSPoint(x: child.frame.minX - window.frame.minX, y: child.frame.minY - window.frame.minY)
-            image.lockFocus()
-            r.draw(in: NSRect(origin: origin, size: child.frame.size))
-            image.unlockFocus()
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            let frame = NSRect(origin: origin, size: child.frame.size)
+            // Caching draws neither the palette's glass nor its shadow: draw the card's shadow and edge
+            // (PaletteView's values) so it doesn't melt into the page.
+            let card = NSBezierPath(roundedRect: frame.insetBy(dx: PalettePanel.margin, dy: PalettePanel.margin), xRadius: 14, yRadius: 14)
+            if child is PalettePanel {
+                NSGraphicsContext.saveGraphicsState()
+                let shadow = NSShadow()
+                shadow.shadowBlurRadius = 24
+                shadow.shadowOffset = NSSize(width: 0, height: -10)
+                shadow.shadowColor = NSColor.black.withAlphaComponent(0.18)
+                shadow.set()
+                NSColor.windowBackgroundColor.setFill()
+                card.fill()
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            if child is PalettePanel { card.addClip() }   // its shadow margin caches as an opaque block
+            r.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
+            if child is PalettePanel {
+                NSColor.black.withAlphaComponent(0.1).setStroke()
+                card.lineWidth = 1
+                card.stroke()
+            }
+            NSGraphicsContext.restoreGraphicsState()
         }
-        guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
-              let png = bitmap.representation(using: .png, properties: [:]) else { return }
+        context.flushGraphics()
+        guard let png = rep.representation(using: .png, properties: [:]) else { return }
         try? png.write(to: url)
         NSLog("Hashtag snapshot written to \(url.path)")
     }
