@@ -26,7 +26,12 @@ final class ShareViewController: NSViewController {
         let token = UUID().uuidString
         let handOff = Self.schemeURL(["pasteboard": "1", "token": token])
 
-        if let url = await firstURL(in: providers, type: .fileURL), url.isFileURL {
+        var refused: String?
+        let file = await firstURL(in: providers, type: .fileURL).flatMap { $0.isFileURL ? $0 : nil }
+        if let url = file, !Self.mayBeText(url) {
+            // Refused here, before the app asks for access to its folder only to turn it away.
+            refused = "Hashtag can open Markdown, text files and folders. “\(url.lastPathComponent)” isn’t one of those."
+        } else if let url = file {
             let board = NSPasteboard(name: Self.pasteboard)
             board.clearContents()
             link = board.setString(url.path, forType: .init("com.danleach.hashtag.path"))
@@ -58,8 +63,8 @@ final class ShareViewController: NSViewController {
         // what was shared lying on the pasteboard.
         guard let link, NSWorkspace.shared.open(link) else {
             board.clearContents()
-            let message = link == nil ? "Hashtag can open links, Markdown and text. There was none of those to share."
-                                      : "Hashtag couldn’t be opened. Open it once from Applications, then share again."
+            let message = refused ?? (link == nil ? "Hashtag can open links, Markdown and text. There was none of those to share."
+                                                  : "Hashtag couldn’t be opened. Open it once from Applications, then share again.")
             let alert = NSAlert()
             alert.messageText = "Nothing was sent to Hashtag"
             alert.informativeText = message
@@ -69,6 +74,16 @@ final class ShareViewController: NSViewController {
             return
         }
         extensionContext?.completeRequest(returningItems: nil)
+    }
+
+    /// A folder, a text file of any kind, or a file whose kind macOS doesn't know (the app looks
+    /// inside to decide). Pictures, PDFs, archives, apps and other known non-text kinds are not.
+    static func mayBeText(_ url: URL) -> Bool {
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .contentTypeKey])
+        let type = values?.contentType ?? UTType(filenameExtension: url.pathExtension)
+        if values?.isDirectory ?? url.hasDirectoryPath { return !(type?.conforms(to: .package) ?? false) }
+        guard let type else { return true }
+        return type.conforms(to: .text) || type == .data || type.isDynamic
     }
 
     private static func schemeURL(_ query: [String: String]) -> URL? {
