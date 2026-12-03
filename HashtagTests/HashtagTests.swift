@@ -1318,9 +1318,9 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
             for (let i = 0; i < 100 && !images.every((img) => img.complete && img.naturalWidth); i++) await new Promise((r) => setTimeout(r, 30));
             await new Promise((r) => setTimeout(r, 60));
             const marks = images.map((img) => [img.classList.contains('zoomable') ? 'open' : 'plain', img.tabIndex, img.getAttribute('aria-label') ?? '-'].join(' ')).join('|');
-            return marks + '\n' + images.map((img) => `${img.naturalWidth}x${img.naturalHeight}`).join(' ');
+            return marks + ' # ' + images.map((img) => img.naturalWidth + 'x' + img.naturalHeight).join(' ');
             """) as? String
-        let lines = (got ?? "").split(separator: "\n").map(String.init)
+        let lines = (got ?? "").components(separatedBy: " # ")
         #expect(lines.first == "open 0 Image|open 0 Image|open 0 Image|plain -1 -|plain -1 -|plain -1 -|open 0 -", "natural sizes: \(lines.last ?? "-")")
     }
 
