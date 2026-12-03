@@ -38,11 +38,12 @@ To try things out before opening your own files, choose **Help → Sample Folder
 
 ## Quick start
 
-1. **Open a folder of Markdown.** Choose **File → Open…** (⌘O) and pick a folder, such as a project, a notes folder or a docs folder. Its files appear in the sidebar, and its `README.md` or `index.md` opens first.
-2. **Jump around.** Press **⌘K** and type a few letters of a file name or heading. Press Return to go there.
-3. **Read comfortably.** Press **⌘+** or **⌘−** to change the text size. Open **Settings** (⌘,) to choose a font, a line width and light or dark.
-4. **Leave it open.** When the file changes on disk (you save it in another editor, or an agent writes to it), the page updates by itself and keeps your place.
-5. **Edit when you need to.** Press **⌘2** for Split (source beside the page) or **⌘3** for Edit. Press **⌘S** to save and **⌘1** to go back to reading.
+1. **Try the Sample Folder.** Choose **Help → Sample Folder** (or **Try the Sample Folder** on the Welcome screen) for a few linked notes to practise on. They open for reading only, so nothing there can go wrong.
+2. **Open a folder of Markdown.** Choose **File → Open…** (⌘O) and pick a folder, such as a project, a notes folder or a docs folder. Its files appear in the sidebar, and its `README.md` or `index.md` opens first.
+3. **Jump around.** Press **⌘K** and type a few letters of a file name or heading. Press Return to go there.
+4. **Read comfortably.** Press **⌘+** or **⌘−** to change the text size. Open **Settings** (⌘,) to choose a font, a line width and light or dark.
+5. **Leave it open.** When the file changes on disk (you save it in another editor, or an agent writes to it), the page updates by itself and keeps your place.
+6. **Edit when you need to.** Press **⌘2** for Split (source beside the page) or **⌘3** for Edit. Press **⌘S** to save and **⌘1** to go back to reading.
 
 > [!NOTE]
 > Hashtag can only read the files and folders you open or allow. If a picture or a link needs a folder you haven't allowed, Hashtag asks. See [Folders Hashtag may read](#folders-hashtag-may-read).
@@ -522,10 +523,11 @@ The Share menu passes Hashtag the file's location but not permission to read it.
 
 ## Help and feedback
 
-- **Help → Feedback on GitHub** opens the project's issue tracker.
-- **Help → Report a Problem…** starts a new report.
+- **Help → Hashtag Guide** (⌘?) opens this guide.
 - **Help → Sample Folder** opens a few example notes to try the sidebar, tags, links and graph on.
 - **Help → Release Notes** lists what changed in each version.
+- **Help → Feedback on GitHub** opens the project's issue tracker.
+- **Help → Report a Problem…** starts a new report.
 - **Help → Hashtag on GitHub** opens the source.
 
 Hashtag is open source under the MIT licence. **About Hashtag** has:
