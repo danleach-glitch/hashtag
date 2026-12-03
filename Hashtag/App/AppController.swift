@@ -26,6 +26,16 @@ final class AppController {
         default: break
         }
         let url = url.standardizedFileURL
+        // Gone since it was listed (Open Recent, the Welcome screen): say so, rather than doing nothing.
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            Recents.shared.refresh()
+            NSApp.activate()
+            let alert = NSAlert()
+            alert.messageText = "Hashtag didn’t open “\(url.lastPathComponent)”"
+            alert.informativeText = "It isn’t there any more:\n\n\(url.path.replacingOccurrences(of: Paths.home, with: "~"))"
+            alert.runModal()
+            return
+        }
         guard Access.ensure(url, reason: "Hashtag needs your permission to open “\(url.lastPathComponent)”.") else { return }
         Access.used(url)
         var isDir: ObjCBool = false
