@@ -408,6 +408,16 @@ final class PalettePanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
 
+    override func becomeKey() {
+        super.becomeKey()
+        focusFirstTextField()
+        // The first time, SwiftUI hasn't built the field yet: try again once it has.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isKeyWindow else { return }
+            self.focusFirstTextField()
+        }
+    }
+
     override func setFrame(_ frameRect: NSRect, display flag: Bool) {
         var r = frameRect
         if let anchor {
@@ -434,5 +444,22 @@ final class PalettePanel: NSPanel {
         parent?.removeChildWindow(self)
         orderOut(nil)
         if wasKey { owner?.makeKey() }
+    }
+}
+
+extension NSWindow {
+    /// SwiftUI's `focused = true` in `onAppear` runs before a new panel or sheet is key, so it
+    /// doesn't take and typing only beeps. Call this once the window is key to put the caret in its
+    /// first text field.
+    func focusFirstTextField() {
+        guard let field = contentView.flatMap(Self.firstTextField(in:)),
+              firstResponder !== field, firstResponder !== field.currentEditor() else { return }
+        makeFirstResponder(field)
+    }
+
+    private static func firstTextField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.isEditable { return field }
+        for sub in view.subviews { if let found = firstTextField(in: sub) { return found } }
+        return nil
     }
 }

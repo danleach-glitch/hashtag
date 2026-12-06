@@ -115,6 +115,8 @@ final class OpenLocationController: NSWindowController, NSWindowDelegate {
         model.askedByLink = false
     }
 
+    func windowDidBecomeKey(_ notification: Notification) { window?.focusFirstTextField() }
+
     func windowWillClose(_ notification: Notification) {
         task?.cancel()
         model.busy = false
