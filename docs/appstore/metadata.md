@@ -87,4 +87,21 @@ The first version of Hashtag.
 - App Privacy: Data Not Collected
 - Copyright: 2026 Dan Leach
 - Export compliance: uses only the encryption built into macOS (https), so it's exempt (`ITSAppUsesNonExemptEncryption` = NO)
-- Review notes: No account is needed. Help → Sample Folder opens a folder of linked notes to try every feature on.
+
+## App Review notes
+
+App Review asked for these (Guideline 2.1, December 2026), with a screen recording on a real Mac that starts with launching the app. Keep them in App Review Information → Notes.
+
+```
+1. Screen recording: attached. It starts with launching the app and shows the typical flow: opening a folder, reading, quick navigation (Command-K), search, editing, the Tags, Link Check and graph views, opening a web link, export, and Quick Look. The app has no accounts, no user-generated content shared with other users, and no paid content or in-app purchases.
+
+2. Purpose and audience: Hashtag is a native Mac reader and editor for Markdown files, the plain-text format used for READMEs, documentation, notes and AI-generated text. It is for writers, developers, students and anyone who keeps notes or documents in Markdown. It shows a Markdown file, or a whole folder of them, as a clean, readable page with diagrams, maths and highlighted code, updates live while the file changes, makes a folder searchable and navigable in a keystroke, and lets the user edit and export. It is free, needs no account and collects no data.
+
+3. Setup and access: no login, account or setup is needed. Choose Help > Sample Folder (also on the Welcome screen) for a built-in folder of linked notes. Click files in the sidebar to read them; press Command-K to jump to any file or heading. Open your own folder with File > Open, and use the toolbar's Preview / Split / Edit control to edit (the Sample Folder is read only). The Tags, Link Check and Search tabs are at the top of the sidebar; Go > Show Graph shows how notes link. File > Open Location (Command-L) opens a public Markdown link, e.g. https://github.com/danleach-glitch/hashtag. Press Space on a .md file in Finder for a Quick Look preview.
+
+4. External services: none are needed for the core functionality. There is no server, account service, analytics, advertising, payment processor or AI service; the app works fully offline on local files. The network is used only when the user asks: opening a web link downloads that one document over https straight from the site named (e.g. github.com, raw.githubusercontent.com), and pictures inside a document load from wherever the document points, as in a browser (Settings > Reading > Load remote images turns that off).
+
+5. Regional differences: none. The app works the same in every region where it is offered.
+
+6. Regulated industry / third-party material: not applicable. The open-source components it bundles (markdown-it, highlight.js, KaTeX, Mermaid) are used under their licences, listed in the app under Hashtag > About Hashtag > Acknowledgements.
+```
