@@ -146,8 +146,11 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     }
 
     /// Fetch a downloaded document's pictures, and the document itself if it is over a day old.
+    /// With "Load remote images" off, only for a copy downloaded just now (its server was asked for
+    /// it a moment ago): reading a saved copy later must not tell the server.
     private func freshen() async {
-        guard let remote = RemoteDocs.remoteURL(forLocal: url) else { return }
+        guard let remote = RemoteDocs.remoteURL(forLocal: url),
+              AppSettings.shared.loadRemoteImages || (RemoteDocs.age(ofLocal: url) ?? .infinity) < 60 else { return }
         if (RemoteDocs.age(ofLocal: url) ?? 0) > 86_400, (try? await RemoteDocs.fetch(remote)) != nil { await reread() }
         if await RemoteDocs.fetchImages(for: url) { render(preserveScroll: true) }
     }
@@ -429,6 +432,8 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     func remoteImagesChanged() {
         applyRemoteSetting()
         render(preserveScroll: true)
+        // A downloaded document opened while this was off went without its pictures.
+        if AppSettings.shared.loadRemoteImages { Task { await freshen() } }
     }
 
     func scroll(to heading: String) { run("window.hashtag.scrollToHeading(id)", ["id": heading]) }

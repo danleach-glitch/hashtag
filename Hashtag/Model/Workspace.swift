@@ -413,8 +413,9 @@ final class Workspace {
 
     /// A downloaded document last checked more than a day ago is shown at once from the cache and
     /// fetched again behind it; the page reloads if it is still showing and you haven't edited it.
+    /// Not with "Load remote images" off: reading a saved copy must not tell the server.
     private func refreshIfOld(_ url: URL) {
-        guard isShowing(url), let remote = RemoteDocs.remoteURL(forLocal: url), (RemoteDocs.age(ofLocal: url) ?? 0) > 86_400 else { return }
+        guard AppSettings.shared.loadRemoteImages, isShowing(url), let remote = RemoteDocs.remoteURL(forLocal: url), (RemoteDocs.age(ofLocal: url) ?? 0) > 86_400 else { return }
         cancelRefresh()
         refreshTask = Task { [weak self] in
             guard let fetched = try? await RemoteDocs.fetch(remote), !fetched.keptEdits, let self, !Task.isCancelled,
