@@ -43,13 +43,15 @@ struct HomeView: View {
         }
         .fileMover(isPresented: Binding { placing != nil } set: { if !$0 { placing = nil } }, file: placing) { result in
             switch result {
-            case .success(let url): navigator.open(picked: url, editing: true)
+            case .success(let url):
+                newName = ""
+                navigator.open(picked: url, editing: true)
             case .failure(let error): navigator.message = error.localizedDescription
             }
         }
         .alert("New File", isPresented: $naming) {
             TextField("Name", text: $newName)
-            Button("Next") { create() }
+            Button("Next") { create() }.disabled(MarkdownEdit.isBlank(newName))
             Button("Cancel", role: .cancel) {}
         } message: { Text("Next, choose where to keep it.") }
         .sheet(isPresented: $typingAddress) { AddressView() }
@@ -72,7 +74,7 @@ struct HomeView: View {
                                           UTType(exportedAs: "com.danleach.hashtag.markdown"), .plainText]
 
     @ViewBuilder private var openButtons: some View {
-        Button("New File", systemImage: "square.and.pencil") { newName = ""; naming = true }
+        Button("New File", systemImage: "square.and.pencil") { naming = true }
         Button("Open File", systemImage: "doc.text") { picking = .file }
         Button("Open Folder", systemImage: "folder") { picking = .folder }
         Button("Open Web Address", systemImage: "link") { typingAddress = true }
@@ -177,7 +179,10 @@ private struct AddressView: View {
                     Button("Open", systemImage: "checkmark", action: open).disabled(Navigator.address(text) == nil)
                 }
             }
-            .onAppear { focused = true }
+            .onAppear {
+                text = navigator.failedAddress ?? ""
+                focused = true
+            }
         }
         .presentationDetents([.medium])
     }

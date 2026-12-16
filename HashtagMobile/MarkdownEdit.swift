@@ -108,5 +108,6 @@ nonisolated struct MarkdownEdit: Equatable {
         return endings.contains((name as NSString).pathExtension.lowercased()) ? name : name + ".md"
     }
 
+    static func isBlank(_ typed: String) -> Bool { typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     static let badName = "That can’t be a file name. Leave out / : and \\, and don’t start it with a full stop."
 }

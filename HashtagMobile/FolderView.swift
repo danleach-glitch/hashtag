@@ -22,12 +22,12 @@ struct FolderView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !Documents.isBundled(url) {
-                ToolbarItem(placement: .topBarTrailing) { Button("New File", systemImage: "square.and.pencil") { newName = ""; naming = true } }
+                ToolbarItem(placement: .topBarTrailing) { Button("New File", systemImage: "square.and.pencil") { naming = true } }
             }
         }
         .alert("New File", isPresented: $naming) {
             TextField("Name", text: $newName)
-            Button("Create") { create() }
+            Button("Create") { create() }.disabled(MarkdownEdit.isBlank(newName))
             Button("Cancel", role: .cancel) {}
         } message: { Text("A Markdown file in “\(url.lastPathComponent)”.") }
         .searchable(text: $query, prompt: "Search names and text")
@@ -96,8 +96,16 @@ struct FolderView: View {
             navigator.message = MarkdownEdit.badName
             return
         }
+        guard Markdown.isMarkdown(path: name) else {
+            navigator.message = "Folders here list only Markdown, so “\(name)” wouldn’t show. Leave off the ending, or use .md."
+            return
+        }
         Task {
-            do { navigator.open(DocumentPlace(url: try await Writing.create(name, in: url), editing: true)) }
+            do {
+                let made = try await Writing.create(name, in: url)
+                newName = ""
+                navigator.open(DocumentPlace(url: made, editing: true))
+            }
             catch CocoaError.fileWriteFileExists { navigator.message = "“\(name)” is already in this folder." }
             catch { navigator.message = error.localizedDescription }
         }

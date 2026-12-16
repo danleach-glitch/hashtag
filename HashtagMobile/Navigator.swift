@@ -28,6 +28,8 @@ final class Navigator {
     private(set) var fetching: String?
     /// A web address another app or a web page asked to open: the user is asked first.
     var asked: URL?
+    /// The last address that couldn't be opened, to put right rather than type again.
+    private(set) var failedAddress: String?
     private var fetch: Task<Void, Never>?
 
     private init() {}
@@ -92,9 +94,13 @@ final class Navigator {
             do {
                 let fetched = try await RemoteDocs.fetch(address)
                 guard !Task.isCancelled else { return }
+                failedAddress = nil
                 open(DocumentPlace(url: fetched.local, anchor: address.fragment(percentEncoded: false)), fresh: true)
             } catch {
-                if !Task.isCancelled { message = error.localizedDescription }
+                if !Task.isCancelled {
+                    failedAddress = address.absoluteString
+                    message = error.localizedDescription
+                }
             }
         }
     }
