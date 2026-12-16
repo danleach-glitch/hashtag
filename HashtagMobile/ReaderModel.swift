@@ -62,6 +62,7 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     /// What the file held when it was last read or written; `text` differs from it while edits are unsaved.
     @ObservationIgnored private var base = ""
     @ObservationIgnored private var encoding = String.Encoding.utf8
+    @ObservationIgnored private var bookmark: Data?
     /// Reading and saving take turns, so neither acts on what the other is about to change.
     @ObservationIgnored private var turn: Task<Void, Never>?
     @ObservationIgnored private var autosave: Task<Void, Never>?
@@ -143,6 +144,7 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
             Library.shared.add(url, isFolder: false)
             RemoteDocs.noteOpened(url)
             watch()
+            Task { await noteBookmark() }
             await keepOtherVersions()
             await freshen()
         } catch is CancellationError {
@@ -315,11 +317,18 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         autosave?.cancel()
         autosave = nil
         // iOS may put the app away at any moment: ask for the time to finish.
-        let time = UIApplication.shared.beginBackgroundTask()
-        defer { UIApplication.shared.endBackgroundTask(time) }
+        let time = BackgroundTime()
+        defer { time.end() }
+        // Waiting for a turn, or for iCloud, can take long enough for iOS to end the app.
+        if let text, isUnsaved { Drafts.keep(text, base: base, Drafts.place(url, bookmark: bookmark)) }
         await inTurn { [self] in
-            guard let text, isUnsaved || over else { return }
-            let draft = Drafts.place(url)
+            guard let text else { return }
+            let draft = Drafts.place(url, bookmark: bookmark)
+            guard isUnsaved || over else {
+                // Saved, or typed back to what the file holds, while this waited.
+                if canEdit { Drafts.remove(draft.key) }
+                return
+            }
             let blocked = switch problem { case .changed, .missing: true; case .failed, nil: false }
             guard !blocked || over else {
                 // Not into the file until the user has chosen; but never lost.
@@ -334,11 +343,17 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
                     problem = nil
                     unsavedSince = nil
                     if isUnsaved { saveSoon() }
+                    Task { await noteBookmark() }
                 case .changed(let file): problem = .changed(file)
                 case .missing: problem = .missing
                 }
             } catch { problem = .failed(error.localizedDescription) }
         }
+    }
+
+    private func noteBookmark() async {
+        guard canEdit, Access.ownPath(url) == nil else { return }
+        if let new = await Drafts.bookmark(url) { bookmark = new }
     }
 
     /// The file changed elsewhere too: these edits replace that version (and only that one).
@@ -560,5 +575,17 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     func retryPage() {
         pageEnds = 0
         loadPage()
+    }
+}
+
+/// Time to finish when the app is put away, given back when done or when iOS wants it back (it ends
+/// an app that holds on).
+private final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+    init() { id = UIApplication.shared.beginBackgroundTask { [weak self] in MainActor.assumeIsolated { self?.end() } } }
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }

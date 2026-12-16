@@ -20,28 +20,53 @@ nonisolated enum Drafts {
         let key: String
         let url: URL
         let own: String?
+        /// Made when the file was last read or written. (Making one may wait for the file, as reading it
+        /// may, and a draft must not.)
+        let bookmark: Data?
     }
 
-    @MainActor static func place(_ url: URL) -> Place { Place(key: name(for: url), url: url, own: Access.ownPath(url)) }
+    @MainActor static func place(_ url: URL, bookmark: Data?) -> Place {
+        Place(key: name(for: url), url: url, own: Access.ownPath(url), bookmark: bookmark)
+    }
+
+    @concurrent static func bookmark(_ url: URL) async -> Data? { try? url.bookmarkData() }
+
+    /// Drafts are written, read and removed in the order asked, so an older one never replaces a newer.
+    private static let order = DispatchQueue(label: "com.danleach.hashtag.drafts", qos: .userInitiated)
 
     private static let folder = URL.applicationSupportDirectory.appending(path: "Drafts")
 
-    static func write(_ text: String, base: String, _ place: Place) throws {
-        // No bookmark can be made once the file has gone: the one from before still helps.
-        let bookmark = place.own == nil ? (try? place.url.bookmarkData()) ?? read(place.key)?.bookmark : nil
-        try write(Draft(text: text, base: base, name: place.url.lastPathComponent, own: place.own, bookmark: bookmark), place.key)
+    private static func draft(_ text: String, _ base: String, _ place: Place) -> Draft {
+        Draft(text: text, base: base, name: place.url.lastPathComponent, own: place.own, bookmark: place.own == nil ? place.bookmark : nil)
     }
 
-    private static func write(_ draft: Draft, _ key: String) throws {
+    static func write(_ text: String, base: String, _ place: Place) throws {
+        try order.sync { try store(draft(text, base, place), place.key) }
+    }
+
+    /// The same, without waiting for it.
+    static func keep(_ text: String, base: String, _ place: Place) {
+        order.async { try? store(draft(text, base, place), place.key) }
+    }
+
+    private static func store(_ draft: Draft, _ key: String) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try JSONEncoder().encode(draft).write(to: folder.appending(path: key), options: .atomic)
     }
 
-    static func read(_ key: String) -> Draft? {
+    static func read(_ key: String) -> Draft? { order.sync { stored(key) } }
+
+    private static func stored(_ key: String) -> Draft? {
         (try? Data(contentsOf: folder.appending(path: key))).flatMap { try? JSONDecoder().decode(Draft.self, from: $0) }
     }
 
-    static func remove(_ key: String) { try? FileManager.default.removeItem(at: folder.appending(path: key)) }
+    /// `holding`: only if these are its words, and not something typed since.
+    static func remove(_ key: String, holding text: String? = nil) {
+        order.async {
+            if let text, stored(key)?.text != text { return }
+            try? FileManager.default.removeItem(at: folder.appending(path: key))
+        }
+    }
 
     /// The app's own folder moves with every update, so files in it are named relative to it.
     @MainActor static func name(for url: URL) -> String {
@@ -65,7 +90,7 @@ nonisolated enum Drafts {
             case .inPlace: continue
             case .at(let url):
                 let new = name(for: url)
-                guard new != key, read(new) == nil, (try? write(draft, new)) != nil else { continue }
+                guard new != key, read(new) == nil, (try? order.sync { try store(draft, new) }) != nil else { continue }
             case .gone:
                 if draft.text != draft.base {
                     let name = draft.name ?? "Unsaved edits.md"
@@ -127,7 +152,7 @@ nonisolated enum Writing {
         }
         if let failure { throw failure }
         guard let outcome = try result?.get() else { throw CocoaError(.fileWriteUnknown) }
-        if case .saved = outcome { Drafts.remove(place.key) }
+        if case .saved = outcome { Drafts.remove(place.key, holding: text) }
         return outcome
     }
 
