@@ -122,6 +122,12 @@ final class Workspace {
         isReadOnly ? URL(filePath: Paths.home).appending(path: "Documents", directoryHint: .isDirectory)
             : fileURL?.deletingLastPathComponent()
     }
+    /// Where a new file would usually go: beside the open one, or in the open folder.
+    var newFileFolder: URL? {
+        let folder = fileURL.map { $0.deletingLastPathComponent() } ?? root
+        guard let folder, !Self.isBundled(folder), fileURL.map(RemoteDocs.isRemoteCopy) != true else { return nil }
+        return folder
+    }
     /// Judged by where the path really leads: a symlink elsewhere that points into the app is
     /// still one of the app's documents, and must not become a way to edit them.
     static func isBundled(_ url: URL) -> Bool { Paths.key(url).hasPrefix(bundlePrefix) }

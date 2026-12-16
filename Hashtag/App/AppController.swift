@@ -292,6 +292,30 @@ final class AppController {
         if let blank = blankWindow() { blank.showWindow(nil) } else { makeWindow(Workspace(root: nil, file: nil)) }
     }
 
+    /// Name a Markdown file and choose where it goes; it is made there, empty, and opens ready to write in.
+    func newFile() {
+        let panel = NSSavePanel()
+        panel.title = "New File"
+        panel.prompt = "Create"
+        panel.message = "Name the file and choose where to keep it"
+        panel.allowedContentTypes = [UTType(importedAs: "net.daringfireball.markdown")]
+        panel.nameFieldStringValue = "Untitled.md"
+        let front = controllers.first { $0.window?.isKeyWindow == true } ?? controllers.first { $0.window?.isMainWindow == true }
+        if let folder = front?.workspace.newFileFolder { panel.directoryURL = folder }
+        guard panel.runModal() == .OK, let url = panel.url?.standardizedFileURL else { return }
+        do {
+            // (The panel has asked about replacing a file of that name.)
+            try Data().write(to: url, options: .atomic)
+        } catch {
+            NSAlert(error: error).runModal()
+            return
+        }
+        // The panel handed over this file for now; keep it, so it reopens next time.
+        Access.remember(url)
+        open(url)
+        controllers.first { $0.workspace.isShowing(url) }?.workspace.mode = .edit
+    }
+
     private func makeWindow(_ workspace: Workspace) {
         let controller = WorkspaceWindowController(workspace: workspace)
         if let last = controllers.last?.window, let window = controller.window {

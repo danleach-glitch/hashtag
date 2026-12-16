@@ -55,6 +55,7 @@ To try things out before opening your own files, choose **Help → Sample Folder
 | A file or folder | **File → Open…** (⌘O), or drag it onto the window or the Dock icon |
 | A recent file or folder | **File → Open Recent**, or pick one on the Welcome screen |
 | A Markdown file on the web | **File → Open Location…** (⌘L) and paste the link |
+| A new, empty file | **File → New File…** (⌥⌘N), then name it and choose where to keep it |
 | Another window | **File → New Window** (⌘N) |
 | Markdown files by double-click | Make Hashtag the default app (below) |
 
@@ -441,6 +442,7 @@ A Markdown file is treated as untrusted. Nothing in a document can run a script,
 | --- | --- |
 | ⌘O | Open a file or folder |
 | ⌘L | Open Location (a web link) |
+| ⌥⌘N | New file |
 | ⌘N | New window |
 | ⌘S | Save |
 | ⌘D | Add to or remove from Favourites |

@@ -196,6 +196,8 @@ struct HashtagCommands: Commands {
         }
 
         CommandGroup(replacing: .newItem) {
+            Button("New File…") { app.newFile() }
+                .keyboardShortcut("n", modifiers: [.command, .option])
             Button("New Window") { app.newWindow() }
                 .keyboardShortcut("n")
             Button("Open…") { app.showOpenPanel() }

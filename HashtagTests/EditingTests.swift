@@ -137,3 +137,54 @@ private func edit(_ marked: String, _ make: (NSString, NSRange) -> MarkdownEdit)
         #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) != nil)
     }
 }
+
+@Suite struct FolderSearching {
+    private let folder: URL
+    init() throws {
+        folder = URL.temporaryDirectory.appending(path: "hashtag-search-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    private func make(_ name: String, _ text: String) throws -> URL {
+        let url = folder.appending(path: name)
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    @Test func keepsTheOrderOfTheFiles() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // The first is the slowest to read.
+        var files = [try make("0.md", String(repeating: "filler\n", count: 200_000) + "needle")]
+        for n in 1..<40 { files.append(try make("\(n).md", n % 3 == 0 ? "a\nNeedle \(n)" : "nothing")) }
+        let results = await FolderSearch.run("needle", in: files)
+        #expect(results.map { $0.url.lastPathComponent } == (0..<40).filter { $0 % 3 == 0 }.map { "\($0).md" })
+        #expect(results.first?.hits.first?.line == 200_001)
+        #expect(results.dropFirst().allSatisfy { $0.hits.map(\.line) == [2] })
+    }
+
+    /// Not downloaded, or not text: the name is still worth finding.
+    @Test func listsAFileByNameWhenItCannotBeRead() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = [try make("plan.md", "nothing"), folder.appending(path: "Plan B.md"), try make("other.md", "nothing")]
+        #expect(await FolderSearch.run("plan", in: files).map { $0.url.lastPathComponent } == ["plan.md", "Plan B.md"])
+        #expect(await FolderSearch.run("plan", in: []).isEmpty)
+        #expect(await FolderSearch.run("  ", in: files).isEmpty)
+    }
+
+    @Test func stopsWhenThereIsEnough() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = try (0..<80).map { try make("\($0).md", String(repeating: "needle\n", count: 60)) }
+        let hits = await FolderSearch.run("needle", in: files).map(\.hits.count).reduce(0, +)
+        #expect(hits > 2000 && hits <= 2300)
+    }
+
+    @Test func deletedPlaces() {
+        #expect(Paths.isDeleted(URL(filePath: "/a/Mobile Documents/com~apple~CloudDocs/.Trash/x.md")))
+        #expect(!Paths.isDeleted(URL(filePath: "/a/Trash/x.md")))
+    }
+
+    @Test func namesOfOtherVersions() {
+        #expect(OtherVersions.name("Plan.md", from: "Dan’s iPad") == "Plan (from Dan’s iPad).md")
+        #expect(OtherVersions.name("Plan", from: "a/b:c") == "Plan (from a-b-c)")
+    }
+}
