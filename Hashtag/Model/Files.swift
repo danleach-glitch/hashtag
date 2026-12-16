@@ -238,34 +238,62 @@ nonisolated struct SearchFileResult: Identifiable, Sendable {
 }
 
 enum FolderSearch {
-    /// Case-insensitive line search across files. Runs off the main thread.
+    /// Read at once. A file still in iCloud holds its place until it has been downloaded.
+    private nonisolated static let atOnce = 4
+
+    /// Case-insensitive line search across files, off the main thread. `partial` is told what has been
+    /// found so far, in the order of the files, every so often while it goes on.
     @concurrent
-    nonisolated static func run(_ query: String, in files: [URL]) async -> [SearchFileResult] {
+    nonisolated static func run(_ query: String, in files: [URL],
+                                partial: (@MainActor @Sendable ([SearchFileResult]) -> Void)? = nil) async -> [SearchFileResult] {
         let needle = query.trimmingCharacters(in: .whitespaces)
         guard !needle.isEmpty else { return [] }
-        var results: [SearchFileResult] = []
-        var total = 0
-        for url in files {
-            if Task.isCancelled || total > 2000 { break }
-            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
-            let nameMatch = url.lastPathComponent.localizedCaseInsensitiveContains(needle)
-            // One pass over the whole file first; most files won't match at all.
-            guard nameMatch || text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil else { continue }
-            var hits: [SearchHit] = []
-            var lineNo = 0
-            text.enumerateLines { line, stop in
-                lineNo += 1
-                if line.localizedCaseInsensitiveContains(needle) {
-                    hits.append(SearchHit(line: lineNo, text: String(line.trimmingCharacters(in: .whitespaces).prefix(160))))
-                    if hits.count >= 50 { stop = true }
-                }
+        // By name first: that needs no reading, and holds for a file that can't be read.
+        var found: [SearchFileResult?] = files.map {
+            $0.lastPathComponent.localizedCaseInsensitiveContains(needle) ? SearchFileResult(url: $0, hits: []) : nil
+        }
+        await withTaskGroup(of: (Int, [SearchHit])?.self) { group in
+            var next = 0, total = 0
+            func readNext() {
+                guard next < files.count, total <= 2000, !Task.isCancelled else { return }
+                let index = next, url = files[next]
+                next += 1
+                group.addTask { (index, hits(needle, in: url)) }
             }
-            if !hits.isEmpty || nameMatch {
-                results.append(SearchFileResult(url: url, hits: hits))
-                total += hits.count
+            func tick() { group.addTask { try? await Task.sleep(for: .milliseconds(300)); return nil } }
+            for _ in 0..<atOnce { readNext() }
+            var reading = min(atOnce, files.count)
+            if partial != nil { tick() }
+            while reading > 0, let done = await group.next() {
+                guard let (index, hits) = done else {
+                    if let partial, !Task.isCancelled { await partial(found.compactMap(\.self)); tick() }
+                    continue
+                }
+                reading -= 1
+                if !hits.isEmpty { found[index] = SearchFileResult(url: files[index], hits: hits); total += hits.count }
+                let before = next
+                readNext()
+                reading += next - before
+            }
+            group.cancelAll()
+        }
+        return found.compactMap(\.self)
+    }
+
+    private nonisolated static func hits(_ needle: String, in url: URL) -> [SearchHit] {
+        // One pass over the whole file first; most files won't match at all.
+        guard !Task.isCancelled, let text = try? String(contentsOf: url, encoding: .utf8),
+              text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil else { return [] }
+        var hits: [SearchHit] = []
+        var lineNo = 0
+        text.enumerateLines { line, stop in
+            lineNo += 1
+            if line.localizedCaseInsensitiveContains(needle) {
+                hits.append(SearchHit(line: lineNo, text: String(line.trimmingCharacters(in: .whitespaces).prefix(160))))
+                if hits.count >= 50 { stop = true }
             }
         }
-        return results
+        return hits
     }
 }
 

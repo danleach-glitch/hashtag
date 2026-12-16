@@ -1007,7 +1007,9 @@ final class Workspace {
         searchTask = Task { [weak self] in
             if !immediately { try? await Task.sleep(for: .milliseconds(200)) }
             guard !Task.isCancelled else { return }
-            let results = await FolderSearch.run(query, in: files)
+            let results = await FolderSearch.run(query, in: files) { [weak self] some in
+                if !Task.isCancelled, let self, self.folderQuery == query { self.folderResults = some }
+            }
             guard let self, !Task.isCancelled else { return }
             self.folderResults = results
             self.folderSearching = false

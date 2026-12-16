@@ -9,6 +9,7 @@ struct FolderView: View {
     @State private var truncated = false
     @State private var query = ""
     @State private var results: [SearchFileResult]?
+    @State private var searching = false
     @State private var naming = false
     @State private var newName = ""
 
@@ -72,6 +73,9 @@ struct FolderView: View {
             }
             .tint(.primary)
         }
+        if searching, results != nil {
+            HStack(spacing: 10) { ProgressView(); Text("Still searching…").foregroundStyle(.secondary) }
+        }
     }
 
     @ViewBuilder private var placeholder: some View {
@@ -111,11 +115,16 @@ struct FolderView: View {
 
     private func search() async {
         results = nil
+        searching = false
         guard !words.isEmpty else { return }
         try? await Task.sleep(for: .milliseconds(250))
         while nodes == nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         guard !Task.isCancelled else { return }
-        let hits = await FolderSearch.run(words, in: FileNode.flatten(nodes ?? []))
-        if !Task.isCancelled { results = hits }
+        searching = true
+        let words = words
+        let hits = await FolderSearch.run(words, in: FileNode.flatten(nodes ?? [])) { some in
+            if !some.isEmpty, words == self.words { results = some }
+        }
+        if !Task.isCancelled { results = hits; searching = false }
     }
 }
