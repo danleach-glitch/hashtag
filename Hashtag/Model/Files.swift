@@ -37,6 +37,10 @@ nonisolated enum Paths {
         return NSHomeDirectory()
     }()
 
+    /// In the Trash, or Recently Deleted on iPhone: a bookmark follows a file there, where what is
+    /// saved to it would go when the Trash is emptied.
+    static func isDeleted(_ url: URL) -> Bool { url.pathComponents.contains { $0 == ".Trash" || $0 == ".Trashes" } }
+
     /// `~` and `~/…` against the real home folder.
     static func expandingTilde(_ path: String) -> String {
         if path == "~" { return home }
@@ -156,6 +160,45 @@ nonisolated extension LoadedFile {
     }
 }
 
+/// When a file is saved on two devices before iCloud can pass the changes on, it chooses one version
+/// and sets the other aside, where only an app that asks will find it.
+nonisolated enum OtherVersions {
+    private static let handledKey = "versionsKept"
+
+    /// Hand each version set aside for `url` to `keep`, as its text and the device it came from, and
+    /// tell iCloud it has been dealt with. One that can't be read or kept is left for next time.
+    /// Returns how many were kept.
+    @concurrent static func take(_ url: URL, keep: @Sendable (_ text: String, _ device: String) throws -> Void) async -> Int {
+        let url = url.resolvingSymlinksInPath()
+        guard let versions = NSFileVersion.unresolvedConflictVersionsOfItem(at: url), !versions.isEmpty,
+              let current = try? LoadedFile.read(url).text else { return 0 }
+        var handled = UserDefaults.standard.stringArray(forKey: handledKey) ?? [], kept = 0
+        for version in versions {
+            let device = version.localizedNameOfSavingComputer ?? "another device"
+            // In case iCloud doesn't take the answer: the same one isn't kept twice.
+            let id = "\(Paths.key(url))|\(device)|\(version.modificationDate?.timeIntervalSince1970 ?? 0)"
+            if !handled.contains(id) {
+                guard let text = try? LoadedFile.read(version.url).text else { continue }
+                if text != current {
+                    guard (try? keep(text, device)) != nil else { continue }
+                    kept += 1
+                }
+                handled = Array(([id] + handled).prefix(200))
+                UserDefaults.standard.set(handled, forKey: handledKey)
+            }
+            version.isResolved = true
+        }
+        return kept
+    }
+
+    /// "Plan (from Dan’s iPad).md", in characters a file name can hold.
+    static func name(_ name: String, from device: String) -> String {
+        let device = device.replacingOccurrences(of: #"[/:\\]"#, with: "-", options: .regularExpression)
+        let ending = (name as NSString).pathExtension
+        return "\((name as NSString).deletingPathExtension) (from \(device))" + (ending.isEmpty ? "" : "." + ending)
+    }
+}
+
 nonisolated enum Markdown {
     static let extensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mkdn", "mdx", "mdwn"]
     static func isMarkdown(_ url: URL) -> Bool { extensions.contains(url.pathExtension.lowercased()) }
@@ -234,34 +277,88 @@ nonisolated struct SearchFileResult: Identifiable, Sendable {
 }
 
 enum FolderSearch {
-    /// Case-insensitive line search across files. Runs off the main thread.
+    /// More files than this is a list to narrow down, not to read, and costs seconds to draw.
+    nonisolated static let most = 300
+    /// Read at once. A file still in iCloud holds its place until it has been downloaded.
+    private nonisolated static let atOnce = 4
+    /// Its own threads: reads that wait for iCloud would otherwise hold up everything else that is
+    /// done off the main thread, opening a document included.
+    private nonisolated static let reads: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = atOnce
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+
+    /// Case-insensitive line search across files, off the main thread. `partial` is told what has been
+    /// found so far, in the order of the files, every so often while it goes on.
     @concurrent
-    nonisolated static func run(_ query: String, in files: [URL]) async -> [SearchFileResult] {
+    nonisolated static func run(_ query: String, in files: [URL],
+                                partial: (@MainActor @Sendable ([SearchFileResult]) -> Void)? = nil) async -> [SearchFileResult] {
         let needle = query.trimmingCharacters(in: .whitespaces)
         guard !needle.isEmpty else { return [] }
-        var results: [SearchFileResult] = []
-        var total = 0
-        for url in files {
-            if Task.isCancelled || total > 2000 { break }
-            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
-            let nameMatch = url.lastPathComponent.localizedCaseInsensitiveContains(needle)
-            // One pass over the whole file first; most files won't match at all.
-            guard nameMatch || text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil else { continue }
-            var hits: [SearchHit] = []
-            var lineNo = 0
-            text.enumerateLines { line, stop in
-                lineNo += 1
-                if line.localizedCaseInsensitiveContains(needle) {
-                    hits.append(SearchHit(line: lineNo, text: String(line.trimmingCharacters(in: .whitespaces).prefix(160))))
-                    if hits.count >= 50 { stop = true }
+        // By name first: that needs no reading, and holds for a file that can't be read. (The ending
+        // counts only when it is being typed: every name has an "m" and a "d" in it otherwise.)
+        var found: [SearchFileResult?] = files.map {
+            let name = needle.contains(".") ? $0.lastPathComponent : $0.deletingPathExtension().lastPathComponent
+            return name.localizedCaseInsensitiveContains(needle) ? SearchFileResult(url: $0, hits: []) : nil
+        }
+        await withTaskGroup(of: (Int, [SearchHit])?.self) { group in
+            var next = 0, total = 0
+            func readNext() {
+                guard next < files.count, total <= 2000, !Task.isCancelled else { return }
+                let index = next, url = files[next]
+                next += 1
+                group.addTask {
+                    (index, await withCheckedContinuation { done in reads.addOperation { done.resume(returning: hits(needle, in: url)) } })
                 }
             }
-            if !hits.isEmpty || nameMatch {
-                results.append(SearchFileResult(url: url, hits: hits))
-                total += hits.count
+            func tick() { group.addTask { try? await Task.sleep(for: .milliseconds(300)); return nil } }
+            for _ in 0..<atOnce { readNext() }
+            var reading = min(atOnce, files.count)
+            if partial != nil { tick() }
+            while reading > 0, let done = await group.next() {
+                guard let (index, hits) = done else {
+                    if let partial, !Task.isCancelled { await partial(list(found)); tick() }
+                    continue
+                }
+                reading -= 1
+                if !hits.isEmpty { found[index] = SearchFileResult(url: files[index], hits: hits); total += hits.count }
+                let before = next
+                readNext()
+                reading += next - before
+            }
+            group.cancelAll()
+        }
+        return list(found)
+    }
+
+    /// In the order of the files. When there are too many, those that only match by name give way.
+    private nonisolated static func list(_ found: [SearchFileResult?]) -> [SearchFileResult] {
+        let all = found.compactMap(\.self)
+        guard all.count > most else { return all }
+        var withHits = min(all.count { !$0.hits.isEmpty }, most), byName = most - withHits
+        return all.filter {
+            if $0.hits.isEmpty { byName -= 1; return byName >= 0 }
+            withHits -= 1
+            return withHits >= 0
+        }
+    }
+
+    private nonisolated static func hits(_ needle: String, in url: URL) -> [SearchHit] {
+        // One pass over the whole file first; most files won't match at all.
+        guard let text = try? String(contentsOf: url, encoding: .utf8),
+              text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil else { return [] }
+        var hits: [SearchHit] = []
+        var lineNo = 0
+        text.enumerateLines { line, stop in
+            lineNo += 1
+            if line.localizedCaseInsensitiveContains(needle) {
+                hits.append(SearchHit(line: lineNo, text: String(line.trimmingCharacters(in: .whitespaces).prefix(160))))
+                if hits.count >= 50 { stop = true }
             }
         }
-        return results
+        return hits
     }
 }
 

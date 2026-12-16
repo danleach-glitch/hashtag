@@ -372,6 +372,7 @@ struct WelcomeView: View {
                     Button("Open File…") { AppController.shared.showOpenPanel(folders: false) }
                         .buttonStyle(.borderedProminent)
                     Button("Open Folder…") { AppController.shared.showOpenPanel(folders: true) }
+                    Button("New File…") { AppController.shared.newFile() }
                 }
                 .controlSize(.large)
                 HStack(spacing: 16) {

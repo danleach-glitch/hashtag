@@ -625,9 +625,27 @@ const currentTheme = () => {
 };
 
 const aids = { previews: true };
+
+/// The first block that starts in view; in the middle of a long one, that one.
+function firstInView() {
+  let around = null;
+  for (const el of article().querySelectorAll("[data-line]")) {
+    const box = el.getBoundingClientRect();
+    if (!box.height) continue;
+    if (box.top >= 0) return box.top < window.innerHeight ? el : around ?? el;
+    if (box.bottom > 0) around = el;
+  }
+  return around;
+}
+
 function setAppearance({ theme, fontSize, width, font, focus, stats, progress, previews }) {
   const root = document.documentElement;
   const before = currentTheme();
+  // The text is about to be laid out again: stay at the words being read, not at the same height.
+  const changes = (fontSize && root.style.getPropertyValue("--font-size") !== `${fontSize}px`)
+    || (width && root.dataset.width !== width) || (font && root.dataset.font !== font);
+  const held = changes && settled && lastMarkdown !== null && window.scrollY > 0 ? firstInView() : null;
+  const heldAt = held?.getBoundingClientRect().top;
   // Reading aids switched off in Settings.
   if (stats !== undefined) {
     root.classList.toggle("no-stats", stats === "0");
@@ -641,6 +659,7 @@ function setAppearance({ theme, fontSize, width, font, focus, stats, progress, p
   if (width) root.dataset.width = width;
   if (font) root.dataset.font = font;
   if (focus !== undefined) root.classList.toggle("focus-mode", !!focus);
+  if (held) window.scrollBy({ top: held.getBoundingClientRect().top - heldAt, behavior: "instant" });
   if (currentTheme() !== before) rerenderDiagrams();
 }
 

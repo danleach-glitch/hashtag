@@ -14,6 +14,9 @@ struct ReaderView: View {
     @State private var blockedLink: DocumentPlace?
     @State private var choosing = false
     @FocusState private var findFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// How much larger or smaller than usual the user has text set in iOS.
+    @ScaledMetric(relativeTo: .body) private var textScale = 100
     private let settings = AppSettings.shared
 
     private enum Sheet: Identifiable { case outline, settings; var id: Self { self } }
@@ -31,11 +34,11 @@ struct ReaderView: View {
             .background(Color.page)
             .overlay { placeholder }
             .overlay {
-                if model.editing { EditorView(model: model, fontSize: settings.fontSize).ignoresSafeArea(.container).background(Color.page) }
+                if model.editing { EditorView(model: model, fontSize: ReaderModel.scaled(settings.fontSize, by: textScale / 100)).ignoresSafeArea(.container).background(Color.page) }
             }
             .safeAreaInset(edge: .top) {
                 if model.problem != nil { problemBanner }
-                else if model.pictureBlocked, !finding, !model.viewingPicture, !model.editing { pictureBanner }
+                else if let folder = model.blockedFolder, !model.picturesDeclined, !finding, !model.viewingPicture, !model.editing { pictureBanner(folder) }
             }
             .safeAreaInset(edge: .bottom) { if finding { findBar } }
             .overlay(alignment: .bottom) { noticeView }
@@ -44,21 +47,35 @@ struct ReaderView: View {
             .toolbar { toolbar }
             .toolbarVisibility(model.viewingPicture ? .hidden : .automatic, for: .navigationBar)
             .toolbarVisibility(model.viewingPicture || finding || model.editing ? .hidden : .automatic, for: .bottomBar)
-            .task {
+            .task { await model.load() }
+            .onAppear {
                 model.onLink = follow
-                await model.load()
+                model.appeared()
             }
-            .onAppear { model.appeared() }
-            .onDisappear { model.disappeared() }
+            .onDisappear {
+                // `follow` holds this view, and the view holds the model: let go, or the document
+                // and its page stay in memory until the app quits.
+                model.onLink = nil
+                model.disappeared()
+            }
             .onChange(of: phase) {
                 if phase == .active {
+                    model.reloadIfLost()
                     Task { await model.reread() }
                 } else {
                     ScrollMemory.save()
                     Task { await model.save() }
                 }
             }
+            .onChange(of: textScale, initial: true) { model.textScale = textScale / 100 }
             .onChange(of: settings.webAppearance) { model.applyAppearance() }
+            .onChange(of: model.problem?.kind) { _, kind in
+                // Nothing more goes into the file until the user chooses, so it can't only be seen.
+                guard kind != nil else { return }
+                var words = AttributedString("\(problemTitle). Use the Choose button above the text.")
+                words.accessibilitySpeechAnnouncementPriority = .high
+                AccessibilityNotification.Announcement(words).post()
+            }
             .onChange(of: settings.loadRemoteImages) { model.remoteImagesChanged() }
             .sheet(item: $sheet) { sheet in
                 switch sheet {
@@ -144,20 +161,28 @@ struct ReaderView: View {
                     Button("Choose Folder") { pickingFolder = true }
                 }
             }
+        } else if model.pageFailed {
+            ContentUnavailableView {
+                Label("Too large to show", systemImage: "doc.text.magnifyingglass")
+            } description: { Text("iOS stopped “\(model.name)” because the page needs more memory than this iPhone can give it.") } actions: {
+                Button("Try Again") { model.retryPage() }
+                if model.canEdit { Button("Edit the Markdown") { model.edit() } }
+            }
+            .background(Color.page)
         } else if model.text == nil {
             ProgressView()
         }
     }
 
     private var problemBanner: some View {
-        HStack {
+        banner {
             Label(problemTitle, systemImage: "exclamationmark.triangle").font(.footnote)
-            Spacer()
-            Button("Choose…") { choosing = true }.font(.footnote.weight(.semibold))
+        } actions: {
+            Button { choosing = true } label: {
+                Text("Choose…").font(.footnote.weight(.semibold)).frame(minHeight: 44).contentShape(.rect)
+            }
+            .padding(.trailing, 14)
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .glassEffect()
-        .padding(.horizontal, 12)
         .alert(problemTitle, isPresented: $choosing) {
             switch model.problem {
             case .changed:
@@ -190,38 +215,74 @@ struct ReaderView: View {
         }
     }
 
-    private var pictureBanner: some View {
-        HStack {
-            Text("Some pictures are in a folder Hashtag can’t read yet.").font(.footnote)
-            Spacer()
-            Button("Allow…") { pickingFolder = true }.font(.footnote.weight(.semibold))
+    private func pictureBanner(_ folder: String) -> some View {
+        banner {
+            Text("This shows pictures from the folder “\(folder)”, which Hashtag can’t read yet.").font(.footnote)
+        } actions: {
+            Button { pickingFolder = true } label: {
+                Text("Allow…").font(.footnote.weight(.semibold)).frame(minHeight: 44).contentShape(.rect)
+            }
+            Button { model.picturesDeclined = true } label: {
+                Label("Not Now", systemImage: "xmark").labelStyle(.iconOnly).font(.footnote.weight(.semibold))
+                    .frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .tint(.secondary)
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .glassEffect()
+    }
+
+    /// Words with their buttons beside them, or below at the accessibility sizes. It lies over the
+    /// page, so its text stops growing before it would cover all of it.
+    private func banner(@ViewBuilder _ words: () -> some View, @ViewBuilder actions: () -> some View) -> some View {
+        let tall = typeSize.isAccessibilitySize
+        let layout = tall ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            words().frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, tall ? 10 : 8)
+            HStack(spacing: 8) { actions() }
+        }
+        .padding(.leading, 16).padding(.trailing, 2)
+        .glassEffect(in: .rect(cornerRadius: 24))
         .padding(.horizontal, 12)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
     private var findBar: some View {
-        HStack(spacing: 12) {
+        // At the accessibility sizes the words get a row to themselves.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
             TextField("Find in document", text: $words)
                 .focused($findFocused).autocorrectionDisabled().textInputAutocapitalization(.never)
                 .submitLabel(.search).onSubmit { model.findNext() }
-            if !words.isEmpty {
-                Text(model.findCount == 0 ? "None" : model.findIndex < 0 ? "\(model.findCount) found" : "\(model.findIndex + 1) of \(model.findCount)")
-                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit().fixedSize()
-            }
-            Group {
-                Button("Previous", systemImage: "chevron.up") { model.findPrevious() }
-                Button("Next", systemImage: "chevron.down") { model.findNext() }
-            }
-            .disabled(model.findCount == 0)
-            Button("Done", systemImage: "xmark") { finding = false; words = ""; model.clearSearch() }
+                .frame(minHeight: 44)
+            HStack(spacing: 0) { findControls }
         }
-        .labelStyle(.iconOnly).imageScale(.large)
-        .padding(.horizontal, 18).padding(.vertical, 14)
-        .glassEffect()
+        .padding(.leading, 18).padding(.trailing, 6).padding(.vertical, 3)
+        .glassEffect(in: .rect(cornerRadius: 25))
         .padding(.horizontal, 12).padding(.bottom, 8)
         .onChange(of: words) { if finding { model.search(words) } }
+    }
+
+    @ViewBuilder private var findControls: some View {
+        if !words.isEmpty {
+            Text(model.findCount == 0 ? "None" : model.findIndex < 0 ? "\(model.findCount) found" : "\(model.findIndex + 1) of \(model.findCount)")
+                .font(.footnote).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                .padding(.trailing, 4)
+        }
+        if typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+        Group {
+            findButton("Previous", "chevron.up") { model.findPrevious() }
+            findButton("Next", "chevron.down") { model.findNext() }
+        }
+        .disabled(model.findCount == 0)
+        findButton("Done", "xmark") { finding = false; words = ""; model.clearSearch() }
+    }
+
+    /// Room for a finger: the symbol alone is about a third of it.
+    private func findButton(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).labelStyle(.iconOnly).imageScale(.large)
+                .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+        }
     }
 
     @ViewBuilder private var noticeView: some View {
@@ -277,7 +338,13 @@ struct ReaderView: View {
         guard let folder else { return }
         Access.start(folder)
         Library.shared.add(folder, isFolder: true)
-        guard Access.covers(link?.url ?? model.url.deletingLastPathComponent()) else {
+        if link == nil, model.text != nil {
+            // For the pictures, which needn't be beside the document.
+            guard model.blockedPictures.contains(where: Access.covers) else {
+                model.notice = model.blockedFolder.map { "The pictures are in “\($0)”. Choose that folder." }
+                return
+            }
+        } else if !Access.covers(link?.url ?? model.url.deletingLastPathComponent()) {
             model.notice = "That folder doesn’t hold this file"
             return
         }

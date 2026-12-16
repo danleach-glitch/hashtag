@@ -292,6 +292,41 @@ final class AppController {
         if let blank = blankWindow() { blank.showWindow(nil) } else { makeWindow(Workspace(root: nil, file: nil)) }
     }
 
+    /// Name a Markdown file and choose where it goes; it is made there, empty, and opens ready to write in.
+    func newFile() {
+        let panel = NSSavePanel()
+        panel.title = "New File"
+        panel.prompt = "Create"
+        panel.message = "Name the file and choose where to keep it"
+        panel.allowedContentTypes = [UTType(importedAs: "net.daringfireball.markdown")]
+        panel.nameFieldStringValue = "Untitled.md"
+        let front = controllers.first { $0.window?.isKeyWindow == true } ?? controllers.first { $0.window?.isMainWindow == true }
+        if let folder = front?.workspace.newFileFolder { panel.directoryURL = folder }
+        guard panel.runModal() == .OK, let url = panel.url?.standardizedFileURL else { return }
+        do {
+            // (The panel has asked about replacing a file of that name.)
+            try Data().write(to: url, options: .atomic)
+        } catch {
+            NSAlert(error: error).runModal()
+            return
+        }
+        // The panel handed over this file for now; keep it, so it reopens next time.
+        Access.remember(url)
+        open(url)
+        guard let controller = controllers.first(where: { $0.workspace.isShowing(url) }) else { return }
+        controller.workspace.mode = .edit
+        Task {
+            // The editor is made the next time the window draws, unless it was showing already.
+            for _ in 0..<40 {
+                if let text = controller.workspace.editor?.textView, let window = text.window, window === controller.window {
+                    window.makeFirstResponder(text)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+        }
+    }
+
     private func makeWindow(_ workspace: Workspace) {
         let controller = WorkspaceWindowController(workspace: workspace)
         if let last = controllers.last?.window, let window = controller.window {

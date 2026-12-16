@@ -917,6 +917,24 @@ private func parsed(_ text: String) -> IndexedFile { FolderIndex.parse(text, url
     }
 }
 
+/// A larger text size lays the page out again: the reader stays at the words they were reading.
+@MainActor @Test func changingTheTextSizeKeepsThePlace() async throws {
+    let text = (0..<200).map { "## Section \($0)\n\n" + String(repeating: "Some words to wrap. ", count: 30) }.joined(separator: "\n\n")
+    let answer = try await ReaderPage.shared.render(text, then: """
+        const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+        const top = () => [...document.querySelectorAll('h2')].find((h) => h.getBoundingClientRect().top >= 0);
+        await wait(300);
+        window.hashtag.setAppearance({ fontSize: 16 });
+        const heading = document.querySelectorAll('h2')[100];
+        window.scrollTo({ top: heading.getBoundingClientRect().top + window.scrollY - 40, behavior: 'instant' });
+        window.hashtag.setAppearance({ fontSize: 24 });
+        const moved = Math.round(heading.getBoundingClientRect().top), shown = top() === heading;
+        window.hashtag.setAppearance({ fontSize: 16 });
+        return `${shown} ${Math.abs(moved - 40) <= 2}`;
+        """) as? String
+    #expect(answer == "true true")
+}
+
 /// Scrolling over the graph window while there is no graph (still reading, or nothing to draw)
 /// must not be saved up and played back when one appears.
 @MainActor @Test func graphCommandsAreDroppedWhileNoGraphIsShowing() {

@@ -9,6 +9,9 @@ struct FolderView: View {
     @State private var truncated = false
     @State private var query = ""
     @State private var results: [SearchFileResult]?
+    @State private var searching = false
+    /// What `results` are for, and whether they are all of them: coming back from a document starts the search task again.
+    @State private var searched = ""
     @State private var naming = false
     @State private var newName = ""
 
@@ -21,12 +24,12 @@ struct FolderView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !Documents.isBundled(url) {
-                ToolbarItem(placement: .topBarTrailing) { Button("New File", systemImage: "square.and.pencil") { newName = ""; naming = true } }
+                ToolbarItem(placement: .topBarTrailing) { Button("New File", systemImage: "square.and.pencil") { naming = true } }
             }
         }
         .alert("New File", isPresented: $naming) {
             TextField("Name", text: $newName)
-            Button("Create") { create() }
+            Button("Create") { create() }.disabled(MarkdownEdit.isBlank(newName))
             Button("Cancel", role: .cancel) {}
         } message: { Text("A Markdown file in “\(url.lastPathComponent)”.") }
         .searchable(text: $query, prompt: "Search names and text")
@@ -72,6 +75,9 @@ struct FolderView: View {
             }
             .tint(.primary)
         }
+        if searching, results != nil {
+            HStack(spacing: 10) { ProgressView(); Text("Still searching…").foregroundStyle(.secondary) }
+        }
     }
 
     @ViewBuilder private var placeholder: some View {
@@ -89,11 +95,19 @@ struct FolderView: View {
 
     private func create() {
         guard let name = MarkdownEdit.fileName(newName) else {
-            navigator.message = "That can’t be a file name. Leave out / : and \\, and don’t start it with a full stop."
+            navigator.message = MarkdownEdit.badName
+            return
+        }
+        guard Markdown.isMarkdown(path: name) else {
+            navigator.message = "Folders here list only Markdown, so “\(name)” wouldn’t show. Leave off the ending, or use .md."
             return
         }
         Task {
-            do { navigator.open(DocumentPlace(url: try await Writing.create(name, in: url), editing: true)) }
+            do {
+                let made = try await Writing.create(name, in: url)
+                newName = ""
+                navigator.open(DocumentPlace(url: made, editing: true))
+            }
             catch CocoaError.fileWriteFileExists { navigator.message = "“\(name)” is already in this folder." }
             catch { navigator.message = error.localizedDescription }
         }
@@ -105,17 +119,24 @@ struct FolderView: View {
         // The README is what a folder is usually opened for.
         let isReadme = { (node: FileNode) in !node.isFolder && node.url.deletingPathExtension().lastPathComponent.lowercased() == "readme" }
         let ordered = scan.nodes.filter(isReadme) + scan.nodes.filter { !isReadme($0) }
-        if nodes != ordered { nodes = ordered }
+        if nodes != ordered { nodes = ordered; searched = "" }
         truncated = scan.truncated
     }
 
     private func search() async {
-        results = nil
+        if words == searched, results != nil, !searching { return }
+        if words != searched { results = nil }
+        searched = words
+        searching = false
         guard !words.isEmpty else { return }
         try? await Task.sleep(for: .milliseconds(250))
         while nodes == nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         guard !Task.isCancelled else { return }
-        let hits = await FolderSearch.run(words, in: FileNode.flatten(nodes ?? []))
-        if !Task.isCancelled { results = hits }
+        searching = true
+        let words = words
+        let hits = await FolderSearch.run(words, in: FileNode.flatten(nodes ?? [])) { some in
+            if !some.isEmpty, words == self.words { results = some }
+        }
+        if !Task.isCancelled { results = hits; searching = false }
     }
 }

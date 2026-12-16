@@ -122,6 +122,12 @@ final class Workspace {
         isReadOnly ? URL(filePath: Paths.home).appending(path: "Documents", directoryHint: .isDirectory)
             : fileURL?.deletingLastPathComponent()
     }
+    /// Where a new file would usually go: beside the open one, or in the open folder.
+    var newFileFolder: URL? {
+        let folder = fileURL.map { $0.deletingLastPathComponent() } ?? root
+        guard let folder, !Self.isBundled(folder), fileURL.map(RemoteDocs.isRemoteCopy) != true else { return nil }
+        return folder
+    }
     /// Judged by where the path really leads: a symlink elsewhere that points into the app is
     /// still one of the app's documents, and must not become a way to edit them.
     static func isBundled(_ url: URL) -> Bool { Paths.key(url).hasPrefix(bundlePrefix) }
@@ -303,6 +309,7 @@ final class Workspace {
         activeHeading = nil
         watchFile()
         render(preserveScroll: false, anchor: anchor)
+        keepOtherVersions()
         if !findQuery.isEmpty && findVisible {
             renderer.afterNextRender { [weak self] in self?.renderer.search(self?.findQuery ?? "") }
         }
@@ -413,8 +420,9 @@ final class Workspace {
 
     /// A downloaded document last checked more than a day ago is shown at once from the cache and
     /// fetched again behind it; the page reloads if it is still showing and you haven't edited it.
+    /// Not with "Load remote images" off: reading a saved copy must not tell the server.
     private func refreshIfOld(_ url: URL) {
-        guard isShowing(url), let remote = RemoteDocs.remoteURL(forLocal: url), (RemoteDocs.age(ofLocal: url) ?? 0) > 86_400 else { return }
+        guard AppSettings.shared.loadRemoteImages, isShowing(url), let remote = RemoteDocs.remoteURL(forLocal: url), (RemoteDocs.age(ofLocal: url) ?? 0) > 86_400 else { return }
         cancelRefresh()
         refreshTask = Task { [weak self] in
             guard let fetched = try? await RemoteDocs.fetch(remote), !fetched.keptEdits, let self, !Task.isCancelled,
@@ -733,8 +741,24 @@ final class Workspace {
         }
     }
 
+    /// The file was also saved on another device, and iCloud set one version aside: keep it beside
+    /// the text shared from other apps, and say where it is.
+    private func keepOtherVersions() {
+        guard let url = fileURL, !isReadOnly, !RemoteDocs.isRemoteCopy(url) else { return }
+        Task { [weak self] in
+            let name = url.lastPathComponent
+            let kept = await OtherVersions.take(url) { text, device in
+                let file = try RemoteDocs.saveShared(text, title: (OtherVersions.name(name, from: device) as NSString).deletingPathExtension)
+                Task { @MainActor in Recents.add(file) }
+            }
+            guard kept > 0, let self, self.isShowing(url) else { return }
+            self.notice = "“\(name)” was saved on two devices at once, and iCloud chose one version. The other is in File → Open Recent."
+        }
+    }
+
     private func diskChanged(_ result: Result<LoadedFile, Error>) {
         guard let fileURL else { return }
+        defer { keepOtherVersions() }
         guard case .success(let loaded) = result else {
             fileMissing = !FileManager.default.fileExists(atPath: fileURL.path)
             return
@@ -1006,7 +1030,9 @@ final class Workspace {
         searchTask = Task { [weak self] in
             if !immediately { try? await Task.sleep(for: .milliseconds(200)) }
             guard !Task.isCancelled else { return }
-            let results = await FolderSearch.run(query, in: files)
+            let results = await FolderSearch.run(query, in: files) { [weak self] some in
+                if !Task.isCancelled, let self, self.folderQuery == query { self.folderResults = some }
+            }
             guard let self, !Task.isCancelled else { return }
             self.folderResults = results
             self.folderSearching = false

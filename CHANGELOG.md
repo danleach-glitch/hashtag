@@ -1,5 +1,16 @@
 # Release notes
 
+## 1.1.0
+
+### New
+- **File → New File…** (⌥⌘N) starts an empty Markdown file where you choose, ready to write in.
+- Folder search shows matches as it finds them, and lists a file whose name matches even if it can’t be read.
+
+### Fixed
+- With **Load remote images** off, following a link to a saved web document no longer contacts its site.
+- When a file was saved on two devices and iCloud chose one version, the other is kept in **File → Open Recent**.
+- A document too large for its page no longer reloads for ever.
+
 ## 1.0.0
 
 The first version.

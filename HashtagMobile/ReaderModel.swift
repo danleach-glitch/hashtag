@@ -20,12 +20,16 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     private(set) var viewingPicture = false
     private(set) var findCount = 0
     private(set) var findIndex = -1
-    /// A picture is in a folder the app was never given.
-    private(set) var pictureBlocked = false
+    /// Pictures in folders the app was never given.
+    private(set) var blockedPictures: [URL] = []
+    /// The user would rather not allow the folder: don't ask again while this is open.
+    var picturesDeclined = false
     /// The Markdown is showing, to change, instead of the page.
     private(set) var editing = false
     /// Why the edits aren't in the file. Nothing more is written until the user has chosen what to do.
     private(set) var problem: Problem?
+    /// The page was ended again and again as it loaded: it needs more memory than there is.
+    private(set) var pageFailed = false
     var canUndo = false
     var canRedo = false
     /// The outcome of something the user asked for, shown for a moment.
@@ -36,7 +40,21 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         case changed(LoadedFile)
         case missing
         case failed(String)
+
+        /// Which it is, whatever the details: they can come again and again.
+        enum Kind { case changed, missing, failed }
+        var kind: Kind {
+            switch self {
+            case .changed: .changed
+            case .missing: .missing
+            case .failed: .failed
+            }
+        }
     }
+
+    /// The size of text chosen in iOS, beside its usual one. Applied on top of Hashtag's own setting, never stored in it.
+    @ObservationIgnored var textScale = 1.0 { didSet { if textScale != oldValue { applyAppearance() } } }
+    static func scaled(_ size: Double, by scale: Double) -> Double { min((size * scale).rounded(), 60) }
 
     @ObservationIgnored weak var editor: EditorController?
     /// The line at the top of the page, or of the editor.
@@ -44,6 +62,7 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     /// What the file held when it was last read or written; `text` differs from it while edits are unsaved.
     @ObservationIgnored private var base = ""
     @ObservationIgnored private var encoding = String.Encoding.utf8
+    @ObservationIgnored private var bookmark: Data?
     /// Reading and saving take turns, so neither acts on what the other is about to change.
     @ObservationIgnored private var turn: Task<Void, Never>?
     @ObservationIgnored private var autosave: Task<Void, Never>?
@@ -62,6 +81,11 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     @ObservationIgnored private var watcher: FileWatcher?
     @ObservationIgnored private var recheck: Task<Void, Never>?
     @ObservationIgnored private var loading = false
+    @ObservationIgnored private var onScreen = false
+    /// iOS ended the page while nobody was looking at it: it loads again when it is next seen.
+    @ObservationIgnored private var pageLost = false
+    @ObservationIgnored private var pageEnds = 0
+    @ObservationIgnored private var pageShown: Date?
 
     init(_ place: DocumentPlace) {
         self.place = place
@@ -76,7 +100,7 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
         config.userContentController.add(WeakMessageHandler(self), name: "hashtag")
-        handler.onBlocked = { [weak self] _ in self?.pictureBlocked = true }
+        handler.onBlocked = { [weak self] in self?.blocked($0) }
         webView.navigationDelegate = self
         webView.allowsLinkPreview = false
         webView.isOpaque = false
@@ -120,6 +144,8 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
             Library.shared.add(url, isFolder: false)
             RemoteDocs.noteOpened(url)
             watch()
+            Task { await noteBookmark() }
+            await keepOtherVersions()
             await freshen()
         } catch is CancellationError {
         } catch {
@@ -139,8 +165,11 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     }
 
     /// Fetch a downloaded document's pictures, and the document itself if it is over a day old.
+    /// With "Load remote images" off, only for a copy downloaded just now (its server was asked for
+    /// it a moment ago): reading a saved copy later must not tell the server.
     private func freshen() async {
-        guard let remote = RemoteDocs.remoteURL(forLocal: url) else { return }
+        guard let remote = RemoteDocs.remoteURL(forLocal: url),
+              AppSettings.shared.loadRemoteImages || (RemoteDocs.age(ofLocal: url) ?? .infinity) < 60 else { return }
         if (RemoteDocs.age(ofLocal: url) ?? 0) > 86_400, (try? await RemoteDocs.fetch(remote)) != nil { await reread() }
         if await RemoteDocs.fetchImages(for: url) { render(preserveScroll: true) }
     }
@@ -169,12 +198,15 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     }
 
     func appeared() {
+        onScreen = true
+        reloadIfLost()
         guard text != nil else { return }
         watch()
         Task { await reread() }
     }
 
     func disappeared() {
+        onScreen = false
         watcher?.stop()
         watcher = nil
         recheck?.cancel()
@@ -205,6 +237,16 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
                 render(preserveScroll: true)
             }
         }
+        await keepOtherVersions()
+    }
+
+    /// The file was also saved on another device, and iCloud set that version (or this iPhone's) aside.
+    private func keepOtherVersions() async {
+        guard text != nil, webPage == nil, Access.ownPath(url) == nil, !Documents.isBundled(url) else { return }
+        let name = name
+        let kept = await OtherVersions.take(url) { _ = try Drafts.rescue($0, name: OtherVersions.name(name, from: $1)) }
+        guard kept > 0 else { return }
+        Navigator.shared.message = "“\(name)” was saved on two devices at once, and iCloud chose one version. The other is kept in Files, under On My iPhone → Hashtag → Recovered."
     }
 
     private func take(_ file: LoadedFile) {
@@ -244,6 +286,8 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         if let line = editor?.topLine { pageLine = line }
         editing = false
         if AppSettings.shared.rememberPosition { ScrollMemory.remember(pageLine, for: url) }
+        // Perhaps it is smaller now.
+        if pageFailed { retryPage() }
         render(preserveScroll: false, atLine: pageLine)
         Task { await save() }
     }
@@ -273,30 +317,43 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         autosave?.cancel()
         autosave = nil
         // iOS may put the app away at any moment: ask for the time to finish.
-        let time = UIApplication.shared.beginBackgroundTask()
-        defer { UIApplication.shared.endBackgroundTask(time) }
+        let time = BackgroundTime()
+        defer { time.end() }
+        // Waiting for a turn, or for iCloud, can take long enough for iOS to end the app.
+        if let text, isUnsaved { Drafts.keep(text, base: base, Drafts.place(url, bookmark: bookmark)) }
         await inTurn { [self] in
-            guard let text, isUnsaved || over else { return }
-            let key = Drafts.name(for: url)
+            guard let text else { return }
+            let draft = Drafts.place(url, bookmark: bookmark)
+            guard isUnsaved || over else {
+                // Saved, or typed back to what the file holds, while this waited.
+                if canEdit { Drafts.remove(draft.key) }
+                return
+            }
             let blocked = switch problem { case .changed, .missing: true; case .failed, nil: false }
             guard !blocked || over else {
                 // Not into the file until the user has chosen; but never lost.
-                try? Drafts.write(.init(text: text, base: base), key)
+                try? Drafts.write(text, base: base, draft)
                 return
             }
             do {
-                switch try await Writing.save(text, to: url, replacing: over ? nil : base, encoding: encoding, draft: key) {
+                switch try await Writing.save(text, to: url, replacing: over ? nil : base, encoding: encoding, draft: draft) {
                 case .saved(let used):
                     base = text
                     encoding = used
                     problem = nil
                     unsavedSince = nil
                     if isUnsaved { saveSoon() }
+                    Task { await noteBookmark() }
                 case .changed(let file): problem = .changed(file)
                 case .missing: problem = .missing
                 }
             } catch { problem = .failed(error.localizedDescription) }
         }
+    }
+
+    private func noteBookmark() async {
+        guard canEdit, Access.ownPath(url) == nil else { return }
+        if let new = await Drafts.bookmark(url) { bookmark = new }
     }
 
     /// The file changed elsewhere too: these edits replace that version (and only that one).
@@ -352,15 +409,35 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         Navigator.shared.message = "“\(name)” was moved or deleted while you were editing it. Your version is kept in Files, under On My iPhone → Hashtag → Recovered."
     }
 
-    /// The document's folder was just allowed.
+    private func blocked(_ picture: URL) {
+        // Its folder may have been allowed another day.
+        if Library.shared.unlock(picture) { Task { render(preserveScroll: true) } }
+        else if !blockedPictures.contains(picture), blockedPictures.count < 200 { blockedPictures.append(picture) }
+    }
+
+    /// The folder the first of those pictures is in, by the name Files gives it.
+    var blockedFolder: String? {
+        blockedPictures.first.map {
+            switch $0.deletingLastPathComponent().lastPathComponent {
+            case "com~apple~CloudDocs": "iCloud Drive"
+            case "File Provider Storage": "On My iPhone"
+            case let name: name
+            }
+        }
+    }
+
+    /// A folder was just allowed.
     func folderAllowed() async {
-        pictureBlocked = false
+        blockedPictures = []
         if text == nil { await load() } else { render(preserveScroll: true) }
     }
 
     // MARK: The page
 
     private func loadPage() {
+        pageLost = false
+        pageFailed = false
+        pageShown = nil
         ready = false
         rendered = false
         webView.load(URLRequest(url: URL(string: "\(LocalSchemeHandler.appScheme):///web/reader.html")!))
@@ -408,12 +485,15 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         // Previews open on hover, which a finger doesn't do; and a phone is narrower than any width setting.
         values["previews"] = "0"
         values["width"] = "medium"
+        values["fontSize"] = String(Int(Self.scaled(AppSettings.shared.fontSize, by: textScale)))
         run("window.hashtag.setAppearance({ theme, width, font, fontSize: Number(fontSize), focus, stats, progress, previews })", values)
     }
 
     func remoteImagesChanged() {
         applyRemoteSetting()
         render(preserveScroll: true)
+        // A downloaded document opened while this was off went without its pictures.
+        if AppSettings.shared.loadRemoteImages { Task { await freshen() } }
     }
 
     func scroll(to heading: String) { run("window.hashtag.scrollToHeading(id)", ["id": heading]) }
@@ -436,6 +516,7 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
             applyAppearance()
             render(preserveScroll: false)
         case "rendered":
+            pageShown = Date()
             // Only now is the page its final height, so the match is where it will stay.
             if searchAfterRender, let words = place.search { search(words, fromLine: place.line) }
             searchAfterRender = false
@@ -478,9 +559,33 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         return .cancel
     }
 
-    /// iOS ends the page's process when memory is short: load it again, back at the same place.
+    /// iOS ends the page's process when memory is short: load it again, back at the same place, but
+    /// only once it is looked at, and not for ever if the page itself is what takes the memory.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         viewingPicture = false
+        ready = false
+        guard onScreen, UIApplication.shared.applicationState != .background else { pageLost = true; return }
+        if let pageShown, Date().timeIntervalSince(pageShown) > 30 { pageEnds = 0 }
+        pageEnds += 1
+        if pageEnds > 2 { pageFailed = true } else { loadPage() }
+    }
+
+    func reloadIfLost() { if pageLost { loadPage() } }
+
+    func retryPage() {
+        pageEnds = 0
         loadPage()
+    }
+}
+
+/// Time to finish when the app is put away, given back when done or when iOS wants it back (it ends
+/// an app that holds on).
+private final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+    init() { id = UIApplication.shared.beginBackgroundTask { [weak self] in MainActor.assumeIsolated { self?.end() } } }
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }

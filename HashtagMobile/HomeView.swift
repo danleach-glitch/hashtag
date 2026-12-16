@@ -6,6 +6,10 @@ struct HomeView: View {
     @State private var picking: Picking?
     @State private var typingAddress = false
     @State private var showingSettings = false
+    @State private var naming = false
+    @State private var newName = ""
+    /// A new file, made and named, waiting for the user to choose where it goes.
+    @State private var placing: URL?
     private let library = Library.shared
 
     private enum Picking { case file, folder }
@@ -37,6 +41,19 @@ struct HomeView: View {
             case .failure(let error): navigator.message = error.localizedDescription
             }
         }
+        .fileMover(isPresented: Binding { placing != nil } set: { if !$0 { placing = nil } }, file: placing) { result in
+            switch result {
+            case .success(let url):
+                newName = ""
+                navigator.open(picked: url, editing: true)
+            case .failure(let error): navigator.message = error.localizedDescription
+            }
+        }
+        .alert("New File", isPresented: $naming) {
+            TextField("Name", text: $newName)
+            Button("Next") { create() }.disabled(MarkdownEdit.isBlank(newName))
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Next, choose where to keep it.") }
         .sheet(isPresented: $typingAddress) { AddressView() }
         .sheet(isPresented: $showingSettings) { SettingsView() }
         .overlay { if let host = navigator.fetching { FetchingView(host: host) } }
@@ -57,16 +74,22 @@ struct HomeView: View {
                                           UTType(exportedAs: "com.danleach.hashtag.markdown"), .plainText]
 
     @ViewBuilder private var openButtons: some View {
+        Button("New File", systemImage: "square.and.pencil") { naming = true }
         Button("Open File", systemImage: "doc.text") { picking = .file }
         Button("Open Folder", systemImage: "folder") { picking = .folder }
         Button("Open Web Address", systemImage: "link") { typingAddress = true }
+    }
+
+    private func create() {
+        guard let name = MarkdownEdit.fileName(newName) else { navigator.message = MarkdownEdit.badName; return }
+        do { placing = try Writing.blank(name) } catch { navigator.message = error.localizedDescription }
     }
 
     private var list: some View {
         List {
             if library.entries.isEmpty {
                 Section { openButtons } footer: {
-                    Text("Read Markdown from iCloud Drive, On My iPhone, any app in Files, or the web. A folder gives you search, links between files and pictures.")
+                    Text("Read and write Markdown in iCloud Drive, On My iPhone, any app in Files, or the web. A folder gives you search, links between files and pictures.")
                 }
             }
             if !library.folders.isEmpty {
@@ -156,7 +179,10 @@ private struct AddressView: View {
                     Button("Open", systemImage: "checkmark", action: open).disabled(Navigator.address(text) == nil)
                 }
             }
-            .onAppear { focused = true }
+            .onAppear {
+                text = navigator.failedAddress ?? ""
+                focused = true
+            }
         }
         .presentationDetents([.medium])
     }
