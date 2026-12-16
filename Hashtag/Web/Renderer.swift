@@ -14,6 +14,11 @@ final class Renderer: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     /// Latest-wins rendering: while one render is running in the page, only the newest request waits.
     private var renderInFlight = false
     private var queuedRender: [String: Any]?
+    /// How often the page's process has ended soon after showing a document, and whether Hashtag
+    /// gave up loading it: one that needs more memory than there is would reload for ever.
+    private var pageEnds = 0
+    private var pageShown: Date?
+    private var gaveUp = false
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -65,6 +70,7 @@ final class Renderer: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     private func load() {
         ready = false
         renderInFlight = false
+        pageShown = nil
         webView.load(URLRequest(url: URL(string: "\(LocalSchemeHandler.appScheme):///web/reader.html")!))
     }
 
@@ -96,6 +102,12 @@ final class Renderer: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         if let line = restoreLine ?? (sameDocument ? previous?["restoreLine"] as? Int : nil) { args["restoreLine"] = line }
         args["docKey"] = docKey
         queuedRender = args
+        // Another document, or this one changed: worth another go.
+        if gaveUp {
+            gaveUp = false
+            pageEnds = 0
+            load()
+        }
         sendRender()
     }
 
@@ -249,6 +261,7 @@ final class Renderer: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             queued.forEach { $0() }
             sendRender()
         case "rendered":
+            pageShown = Date()
             let actions = afterRender
             afterRender.removeAll()
             actions.forEach { $0() }
@@ -312,6 +325,15 @@ final class Renderer: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if let pageShown, Date().timeIntervalSince(pageShown) > 30 { pageEnds = 0 }
+        pageEnds += 1
+        guard pageEnds <= 2 else {
+            ready = false
+            renderInFlight = false
+            gaveUp = true
+            workspace?.notice = "This document needs more memory than its page can have, so it can’t be shown. Edit still opens its Markdown."
+            return
+        }
         load()
         workspace?.render(preserveScroll: false)
     }

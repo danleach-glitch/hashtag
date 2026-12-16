@@ -44,14 +44,20 @@ struct ReaderView: View {
             .toolbar { toolbar }
             .toolbarVisibility(model.viewingPicture ? .hidden : .automatic, for: .navigationBar)
             .toolbarVisibility(model.viewingPicture || finding || model.editing ? .hidden : .automatic, for: .bottomBar)
-            .task {
+            .task { await model.load() }
+            .onAppear {
                 model.onLink = follow
-                await model.load()
+                model.appeared()
             }
-            .onAppear { model.appeared() }
-            .onDisappear { model.disappeared() }
+            .onDisappear {
+                // `follow` holds this view, and the view holds the model: let go, or the document
+                // and its page stay in memory until the app quits.
+                model.onLink = nil
+                model.disappeared()
+            }
             .onChange(of: phase) {
                 if phase == .active {
+                    model.reloadIfLost()
                     Task { await model.reread() }
                 } else {
                     ScrollMemory.save()
@@ -144,6 +150,14 @@ struct ReaderView: View {
                     Button("Choose Folder") { pickingFolder = true }
                 }
             }
+        } else if model.pageFailed {
+            ContentUnavailableView {
+                Label("Too large to show", systemImage: "doc.text.magnifyingglass")
+            } description: { Text("iOS stopped “\(model.name)” because the page needs more memory than this iPhone can give it.") } actions: {
+                Button("Try Again") { model.retryPage() }
+                if model.canEdit { Button("Edit the Markdown") { model.edit() } }
+            }
+            .background(Color.page)
         } else if model.text == nil {
             ProgressView()
         }

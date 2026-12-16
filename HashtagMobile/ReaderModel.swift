@@ -26,6 +26,8 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     private(set) var editing = false
     /// Why the edits aren't in the file. Nothing more is written until the user has chosen what to do.
     private(set) var problem: Problem?
+    /// The page was ended again and again as it loaded: it needs more memory than there is.
+    private(set) var pageFailed = false
     var canUndo = false
     var canRedo = false
     /// The outcome of something the user asked for, shown for a moment.
@@ -62,6 +64,11 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     @ObservationIgnored private var watcher: FileWatcher?
     @ObservationIgnored private var recheck: Task<Void, Never>?
     @ObservationIgnored private var loading = false
+    @ObservationIgnored private var onScreen = false
+    /// iOS ended the page while nobody was looking at it: it loads again when it is next seen.
+    @ObservationIgnored private var pageLost = false
+    @ObservationIgnored private var pageEnds = 0
+    @ObservationIgnored private var pageShown: Date?
 
     init(_ place: DocumentPlace) {
         self.place = place
@@ -169,12 +176,15 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     }
 
     func appeared() {
+        onScreen = true
+        reloadIfLost()
         guard text != nil else { return }
         watch()
         Task { await reread() }
     }
 
     func disappeared() {
+        onScreen = false
         watcher?.stop()
         watcher = nil
         recheck?.cancel()
@@ -244,6 +254,8 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         if let line = editor?.topLine { pageLine = line }
         editing = false
         if AppSettings.shared.rememberPosition { ScrollMemory.remember(pageLine, for: url) }
+        // Perhaps it is smaller now.
+        if pageFailed { retryPage() }
         render(preserveScroll: false, atLine: pageLine)
         Task { await save() }
     }
@@ -361,6 +373,9 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     // MARK: The page
 
     private func loadPage() {
+        pageLost = false
+        pageFailed = false
+        pageShown = nil
         ready = false
         rendered = false
         webView.load(URLRequest(url: URL(string: "\(LocalSchemeHandler.appScheme):///web/reader.html")!))
@@ -436,6 +451,7 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
             applyAppearance()
             render(preserveScroll: false)
         case "rendered":
+            pageShown = Date()
             // Only now is the page its final height, so the match is where it will stay.
             if searchAfterRender, let words = place.search { search(words, fromLine: place.line) }
             searchAfterRender = false
@@ -478,9 +494,21 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         return .cancel
     }
 
-    /// iOS ends the page's process when memory is short: load it again, back at the same place.
+    /// iOS ends the page's process when memory is short: load it again, back at the same place, but
+    /// only once it is looked at, and not for ever if the page itself is what takes the memory.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         viewingPicture = false
+        ready = false
+        guard onScreen, UIApplication.shared.applicationState != .background else { pageLost = true; return }
+        if let pageShown, Date().timeIntervalSince(pageShown) > 30 { pageEnds = 0 }
+        pageEnds += 1
+        if pageEnds > 2 { pageFailed = true } else { loadPage() }
+    }
+
+    func reloadIfLost() { if pageLost { loadPage() } }
+
+    func retryPage() {
+        pageEnds = 0
         loadPage()
     }
 }
