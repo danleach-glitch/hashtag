@@ -143,6 +143,7 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
             Library.shared.add(url, isFolder: false)
             RemoteDocs.noteOpened(url)
             watch()
+            await keepOtherVersions()
             await freshen()
         } catch is CancellationError {
         } catch {
@@ -234,6 +235,16 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
                 render(preserveScroll: true)
             }
         }
+        await keepOtherVersions()
+    }
+
+    /// The file was also saved on another device, and iCloud set that version (or this iPhone's) aside.
+    private func keepOtherVersions() async {
+        guard text != nil, webPage == nil, Access.ownPath(url) == nil, !Documents.isBundled(url) else { return }
+        let name = name
+        let kept = await OtherVersions.take(url) { _ = try Drafts.rescue($0, name: OtherVersions.name(name, from: $1)) }
+        guard kept > 0 else { return }
+        Navigator.shared.message = "“\(name)” was saved on two devices at once, and iCloud chose one version. The other is kept in Files, under On My iPhone → Hashtag → Recovered."
     }
 
     private func take(_ file: LoadedFile) {

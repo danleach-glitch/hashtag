@@ -51,7 +51,7 @@ Tap the pencil at the top of a document to see its Markdown, and the tick when y
 - The arrows at the top undo and redo.
 - To start a new file, tap **+** on the home screen and choose **New File**, or open a folder and tap the pencil there.
 
-If the file was changed somewhere else while you were editing it, Hashtag writes nothing until you choose which version to keep. If it was deleted, your version is kept in Files, under **On My iPhone → Hashtag → Recovered**.
+If the file was changed somewhere else while you were editing it, Hashtag writes nothing until you choose which version to keep. If it was deleted, your version is kept in Files, under **On My iPhone → Hashtag → Recovered**. So is the other version when two devices saved the same file while offline and iCloud chose one.
 
 Pages opened from the web, and this guide, are for reading only.
 

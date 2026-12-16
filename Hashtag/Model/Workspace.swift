@@ -303,6 +303,7 @@ final class Workspace {
         activeHeading = nil
         watchFile()
         render(preserveScroll: false, anchor: anchor)
+        keepOtherVersions()
         if !findQuery.isEmpty && findVisible {
             renderer.afterNextRender { [weak self] in self?.renderer.search(self?.findQuery ?? "") }
         }
@@ -734,8 +735,24 @@ final class Workspace {
         }
     }
 
+    /// The file was also saved on another device, and iCloud set one version aside: keep it beside
+    /// the text shared from other apps, and say where it is.
+    private func keepOtherVersions() {
+        guard let url = fileURL, !isReadOnly, !RemoteDocs.isRemoteCopy(url) else { return }
+        Task { [weak self] in
+            let name = url.lastPathComponent
+            let kept = await OtherVersions.take(url) { text, device in
+                let file = try RemoteDocs.saveShared(text, title: (OtherVersions.name(name, from: device) as NSString).deletingPathExtension)
+                Task { @MainActor in Recents.add(file) }
+            }
+            guard kept > 0, let self, self.isShowing(url) else { return }
+            self.notice = "“\(name)” was saved on two devices at once, and iCloud chose one version. The other is in File → Open Recent."
+        }
+    }
+
     private func diskChanged(_ result: Result<LoadedFile, Error>) {
         guard let fileURL else { return }
+        defer { keepOtherVersions() }
         guard case .success(let loaded) = result else {
             fileMissing = !FileManager.default.fileExists(atPath: fileURL.path)
             return

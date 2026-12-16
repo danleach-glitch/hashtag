@@ -36,7 +36,7 @@ EDIT WHEN YOU NEED TO
 • See the Markdown itself, coloured as you type
 • Buttons above the keyboard for headings, bold, italic, lists, tasks and links
 • Saves by itself, into the same file, wherever it is kept
-• If the file changed somewhere else meanwhile, asks which version to keep instead of writing over it
+• If the file changed somewhere else meanwhile, asks which version to keep instead of writing over it; a version iCloud sets aside is kept too
 • Start a new file and keep it wherever you like
 
 FIND YOUR WAY
