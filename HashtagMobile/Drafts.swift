@@ -8,12 +8,31 @@ nonisolated enum Drafts {
         var text: String
         /// What the file held when the edits started.
         var base: String
+        /// Where the file was, to find it again if it has moved: a path in the app's own folder, or
+        /// a bookmark. (Drafts from before this was kept have neither.)
+        var name: String?
+        var own: String?
+        var bookmark: Data?
     }
+
+    /// Which file a draft belongs to. Made on the main thread, where the app's own folder is known.
+    struct Place: Sendable {
+        let key: String
+        let url: URL
+        let own: String?
+    }
+
+    @MainActor static func place(_ url: URL) -> Place { Place(key: name(for: url), url: url, own: Access.ownPath(url)) }
 
     private static let folder = URL.applicationSupportDirectory.appending(path: "Drafts")
 
-    /// `key` comes from `name(for:)`: worked out on the main thread, where the app's own folder is known.
-    static func write(_ draft: Draft, _ key: String) throws {
+    static func write(_ text: String, base: String, _ place: Place) throws {
+        // No bookmark can be made once the file has gone: the one from before still helps.
+        let bookmark = place.own == nil ? (try? place.url.bookmarkData()) ?? read(place.key)?.bookmark : nil
+        try write(Draft(text: text, base: base, name: place.url.lastPathComponent, own: place.own, bookmark: bookmark), place.key)
+    }
+
+    private static func write(_ draft: Draft, _ key: String) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try JSONEncoder().encode(draft).write(to: folder.appending(path: key), options: .atomic)
     }
@@ -28,6 +47,57 @@ nonisolated enum Drafts {
     @MainActor static func name(for url: URL) -> String {
         let path = Access.ownPath(url).map { "~/" + $0 } ?? Paths.key(url)
         return SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined() + ".json"
+    }
+
+    // MARK: At launch
+
+    private enum Found: Sendable { case inPlace, at(URL), gone }
+
+    /// Words from last time whose file was moved or deleted before they reached it. Opening the file
+    /// again would never lead to them, so they follow it to its new place, or become a file of their own.
+    @MainActor static func reclaim() async {
+        let launch = Date()
+        var kept: [String] = []
+        for (key, draft, found) in await find(before: launch) {
+            // Written since, by a document opened meanwhile: that one is looking after it.
+            guard let changed = modified(key), changed < launch else { continue }
+            switch found {
+            case .inPlace: continue
+            case .at(let url):
+                let new = name(for: url)
+                guard new != key, read(new) == nil, (try? write(draft, new)) != nil else { continue }
+            case .gone:
+                if draft.text != draft.base {
+                    let name = draft.name ?? "Unsaved edits.md"
+                    guard let url = try? rescue(draft.text, name: name) else { continue }
+                    Library.shared.add(url, isFolder: false)
+                    kept.append(name)
+                }
+            }
+            remove(key)
+        }
+        guard let first = kept.first else { return }
+        Navigator.shared.message = (kept.count == 1 ? "“\(first)” was moved or deleted before your last edits were saved. They are"
+            : "\(kept.count) files were moved or deleted before your last edits to them were saved. The edits are")
+            + " kept in Files, under On My iPhone → Hashtag → Recovered."
+    }
+
+    private static func modified(_ key: String) -> Date? { LoadedFile.modificationDate(folder.appending(path: key)) }
+
+    @concurrent private static func find(before launch: Date) async -> [(String, Draft, Found)] {
+        let keys = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return keys.compactMap { key in
+            guard let changed = modified(key), changed < launch, let draft = read(key) else { return nil }
+            if let own = draft.own {
+                return (key, draft, FileManager.default.fileExists(atPath: NSHomeDirectory() + "/" + own) ? .inPlace : .gone)
+            }
+            var stale = false
+            guard let bookmark = draft.bookmark,
+                  let url = try? URL(resolvingBookmarkData: bookmark, options: .withoutUI, bookmarkDataIsStale: &stale) else { return (key, draft, .gone) }
+            let started = url.startAccessingSecurityScopedResource()
+            defer { if started { url.stopAccessingSecurityScopedResource() } }
+            return (key, draft, FileManager.default.fileExists(atPath: url.path) && !Paths.isDeleted(url) ? .at(url) : .gone)
+        }
     }
 
     /// The file these words belong to has gone: keep them as a file of their own, under Hashtag in Files.
@@ -48,16 +118,16 @@ nonisolated enum Drafts {
 nonisolated enum Writing {
     /// Save off the main thread, coordinated with iCloud and other apps. A draft is kept until it has worked.
     @concurrent static func save(_ text: String, to url: URL, replacing base: String?, encoding: String.Encoding,
-                                 draft key: String) async throws -> LoadedFile.SaveOutcome {
-        try Drafts.write(.init(text: text, base: base ?? ""), key)
+                                 draft place: Drafts.Place) async throws -> LoadedFile.SaveOutcome {
+        try Drafts.write(text, base: base ?? "", place)
         var failure: NSError?
         var result: Result<LoadedFile.SaveOutcome, Error>?
-        NSFileCoordinator().coordinate(writingItemAt: url, options: [], error: &failure) { place in
-            result = Result { try LoadedFile.save(text, to: place, replacing: base, encoding: encoding) }
+        NSFileCoordinator().coordinate(writingItemAt: url, options: [], error: &failure) { target in
+            result = Result { try LoadedFile.save(text, to: target, replacing: base, encoding: encoding) }
         }
         if let failure { throw failure }
         guard let outcome = try result?.get() else { throw CocoaError(.fileWriteUnknown) }
-        if case .saved = outcome { Drafts.remove(key) }
+        if case .saved = outcome { Drafts.remove(place.key) }
         return outcome
     }
 

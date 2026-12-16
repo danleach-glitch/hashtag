@@ -14,6 +14,7 @@ struct HashtagMobileApp: App {
                     #if DEBUG
                     debugOpen()
                     #endif
+                    await Drafts.reclaim()
                     await RemoteDocs.prune()
                 }
         }

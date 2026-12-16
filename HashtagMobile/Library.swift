@@ -83,7 +83,7 @@ final class Library {
         if let own = entry.ownPath { return URL(filePath: NSHomeDirectory()).appending(path: own) }
         guard let bookmark = entry.bookmark else { return nil }
         var stale = false
-        guard let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale) else { return nil }
+        guard let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale), !Paths.isDeleted(url) else { return nil }
         // Its folder too, if that was picked: for the pictures and files beside it.
         let key = Paths.key(url)
         for folder in folders where folder.id != entry.id && key.hasPrefix(folder.id + "/") { reachFolder(folder) }
@@ -96,7 +96,7 @@ final class Library {
 
     private func reachFolder(_ entry: Entry) {
         var stale = false
-        if let bookmark = entry.bookmark, let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale) { Access.start(url) }
+        if let bookmark = entry.bookmark, let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale), !Paths.isDeleted(url) { Access.start(url) }
     }
 }
 

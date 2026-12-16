@@ -37,6 +37,10 @@ nonisolated enum Paths {
         return NSHomeDirectory()
     }()
 
+    /// In the Trash, or Recently Deleted on iPhone: a bookmark follows a file there, where what is
+    /// saved to it would go when the Trash is emptied.
+    static func isDeleted(_ url: URL) -> Bool { url.pathComponents.contains { $0 == ".Trash" || $0 == ".Trashes" } }
+
     /// `~` and `~/…` against the real home folder.
     static func expandingTilde(_ path: String) -> String {
         if path == "~" { return home }

@@ -292,15 +292,15 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         defer { UIApplication.shared.endBackgroundTask(time) }
         await inTurn { [self] in
             guard let text, isUnsaved || over else { return }
-            let key = Drafts.name(for: url)
+            let draft = Drafts.place(url)
             let blocked = switch problem { case .changed, .missing: true; case .failed, nil: false }
             guard !blocked || over else {
                 // Not into the file until the user has chosen; but never lost.
-                try? Drafts.write(.init(text: text, base: base), key)
+                try? Drafts.write(text, base: base, draft)
                 return
             }
             do {
-                switch try await Writing.save(text, to: url, replacing: over ? nil : base, encoding: encoding, draft: key) {
+                switch try await Writing.save(text, to: url, replacing: over ? nil : base, encoding: encoding, draft: draft) {
                 case .saved(let used):
                     base = text
                     encoding = used
