@@ -384,6 +384,25 @@ summary { cursor: pointer; font-weight: 600; }
 ::highlight(search) { background-color: var(--mark); }
 ::highlight(search-current) { background-color: var(--mark-current); color: #000; }
 
+/* ---------- Touch (the iPhone app) ---------- */
+
+/* Nothing hovers: the fold arrows show all the time, on the right where a thumb reaches them and
+   the narrow margin has no room for them. */
+@media (hover: none) {
+  .markdown { padding: 1.25rem 1.25rem 4rem; }
+  h1 { font-size: 1.8em; }
+  h2 { font-size: 1.4em; }
+  .markdown > :is(h1, h2, h3, h4, h5, h6):has(> button.fold) { padding-right: 1.8em; }
+  button.fold { left: auto; right: -.3em; top: 0; width: 1.6rem; height: 1.6rem; margin: 0; opacity: .6; font-size: 1rem; }
+  /* A finger needs more than the arrow's own size. */
+  button.fold::after { content: ""; position: absolute; inset: -.6rem; }
+  button.fold:hover { background: transparent; color: var(--text-3); }
+  .copy { padding: .5em .9em; }
+  .task-list-item .contains-task-list { padding-left: 1em; }
+  .markdown img.zoomable { cursor: pointer; }
+  body { -webkit-tap-highlight-color: var(--accent-soft); }
+}
+
 /* ---------- Print / PDF ---------- */
 
 /* Reading aids switched off in Settings */

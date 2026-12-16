@@ -1,12 +1,21 @@
-// Draws the app icon (1024px, macOS icon grid) and writes every size into AppIcon.appiconset.
+// Draws the app icon and writes it into both AppIcon.appiconsets: every size on the macOS icon grid,
+// and one full square for iPhone (iOS rounds the corners itself, and wants no transparency).
 // Run: swift scripts/make-icon.swift
 import AppKit
 
 let size: CGFloat = 1024
-let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
+func icon(fullBleed: Bool) -> NSImage { NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
     let ctx = NSGraphicsContext.current!.cgContext
+    if fullBleed {
+        // The plate, with square corners, enlarged to fill the picture.
+        ctx.setFillColor(NSColor.white.cgColor)
+        ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
+        ctx.translateBy(x: size / 2, y: size / 2)
+        ctx.scaleBy(x: size / 824, y: size / 824)
+        ctx.translateBy(x: -size / 2, y: -size / 2)
+    }
     let body = CGRect(x: 100, y: 100, width: 824, height: 824)
-    let shape = CGPath(roundedRect: body, cornerWidth: 186, cornerHeight: 186, transform: nil)
+    let shape = CGPath(roundedRect: body, cornerWidth: fullBleed ? 0 : 186, cornerHeight: fullBleed ? 0 : 186, transform: nil)
 
     ctx.saveGState()
     ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 28, color: NSColor.black.withAlphaComponent(0.22).cgColor)
@@ -39,7 +48,8 @@ let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { _
     ctx.drawLinearGradient(accent, start: CGPoint(x: 240, y: 800), end: CGPoint(x: 800, y: 220), options: [])
     ctx.restoreGState()
     return true
-}
+} }
+let image = icon(fullBleed: false)
 
 let dir = URL(filePath: "Hashtag/Assets.xcassets/AppIcon.appiconset")
 var entries: [String] = []
@@ -59,4 +69,13 @@ for base in [16, 32, 128, 256, 512] {
     }
 }
 try! #"{"images":[\#(entries.joined(separator: ","))],"info":{"version":1,"author":"xcode"}}"#.write(to: dir.appending(path: "Contents.json"), atomically: true, encoding: .utf8)
+
+// iPhone: drawn without an alpha channel, which App Store Connect refuses.
+let flat = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 0,
+                     space: CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+NSGraphicsContext.current = NSGraphicsContext(cgContext: flat, flipped: false)
+icon(fullBleed: true).draw(in: NSRect(x: 0, y: 0, width: 1024, height: 1024))
+NSGraphicsContext.current = nil
+try! NSBitmapImageRep(cgImage: flat.makeImage()!).representation(using: .png, properties: [:])!
+    .write(to: URL(filePath: "HashtagMobile/Assets.xcassets/AppIcon.appiconset/icon.png"))
 print("icon written")

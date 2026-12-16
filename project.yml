@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: com.danleach
   deploymentTarget:
     macOS: "26.0"
+    iOS: "26.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -159,10 +160,108 @@ targets:
         SKIP_INSTALL: YES
         SWIFT_VERSION: "5.0"
 
+  # The iPhone reader. It shares the model files, the web reader and the Quick Look preview with the
+  # Mac app; everything in HashtagMobile is its own.
+  HashtagMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: HashtagMobile
+        excludes: ["*.plist"]
+      - path: Hashtag/Model/AppSettings.swift
+      - path: Hashtag/Model/Files.swift
+      - path: Hashtag/Model/FolderIndex.swift
+      - path: Hashtag/Model/MarkdownHighlighter.swift
+      - path: Hashtag/Model/Remote.swift
+      - path: Hashtag/Web/LocalSchemes.swift
+      - path: Hashtag/Resources/web
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: HashtagMobileQuickLook
+    info:
+      path: HashtagMobile/Info.plist
+      properties:
+        CFBundleDisplayName: Hashtag
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # Files are read where they are, not copied in; and what is sent here can be seen in Files.
+        LSSupportsOpeningDocumentsInPlace: true
+        UIFileSharingEnabled: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.danleach.hashtag
+            CFBundleURLSchemes: [hashtag]
+        # "Default" puts Hashtag among the apps Files offers under Always Open With.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Markdown Document
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Default
+            LSItemContentTypes: [net.daringfireball.markdown, com.danleach.hashtag.markdown]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: net.daringfireball.markdown
+            UTTypeDescription: Markdown Document
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [md, markdown]
+              public.mime-type: [text/markdown]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.danleach.hashtag.markdown
+            UTTypeDescription: Markdown Document
+            UTTypeConformsTo: [net.daringfireball.markdown, public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [mdown, mkd, mkdn, mdx, mdwn]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.danleach.hashtag
+        PRODUCT_NAME: Hashtag
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        SWIFT_UPCOMING_FEATURE_NONISOLATED_NONSENDING_BY_DEFAULT: YES
+
+  HashtagMobileQuickLook:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: HashtagQuickLook/PreviewProvider.swift
+      - path: HashtagQuickLook/PrivacyInfo.xcprivacy
+      - path: HashtagQuickLook/Resources
+        buildPhase: resources
+    info:
+      path: HashtagMobile/QuickLook-Info.plist
+      properties:
+        CFBundleDisplayName: Hashtag Quick Look
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.quicklook.preview
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PreviewProvider
+          NSExtensionAttributes:
+            QLIsDataBasedPreview: true
+            QLSupportedContentTypes: [net.daringfireball.markdown, com.danleach.hashtag.markdown]
+            QLSupportsSearchableItems: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.danleach.hashtag.quicklook
+        PRODUCT_NAME: HashtagQuickLook
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+
   HashtagTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [HashtagTests]
+    sources:
+      - path: HashtagTests
+      # The iPhone editor's buttons: plain text in and out, so they can be tested here.
+      - path: HashtagMobile/MarkdownEdit.swift
     dependencies:
       - target: Hashtag
     settings:
@@ -185,3 +284,7 @@ schemes:
         HashtagTests: [test]
     test:
       targets: [HashtagTests]
+  HashtagMobile:
+    build:
+      targets:
+        HashtagMobile: all

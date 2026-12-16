@@ -954,7 +954,7 @@ function markZoomable(img) {
   img.classList.toggle("zoomable", worth);
   if (worth) {
     img.tabIndex = 0;
-    img.setAttribute("aria-description", "Press Return to view larger");
+    img.setAttribute("aria-description", matchMedia("(hover: none)").matches ? "Opens larger" : "Press Return to view larger");
     // A Tab stop needs a name; a picture with no description would be announced as nothing.
     if (!img.alt.trim() && !img.hasAttribute("aria-label")) { img.setAttribute("aria-label", "Image"); img.dataset.named = ""; }
   } else {

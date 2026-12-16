@@ -22,7 +22,7 @@ nonisolated enum RemoteDocs {
             case .status(let code): "The server answered \(code) (\(HTTPURLResponse.localizedString(forStatusCode: code)))."
             case .unsupported(let url): "Hashtag can’t open “\(url.absoluteString)”. Links need to start with https://."
             case .privateHost(let host): "“\(host)” is on this computer or your local network. Hashtag only fetches from the public web."
-            case .unsafePath: "Hashtag can’t open that address: part of its path (such as “..”, a hidden name or an unusual character) can’t be kept safely as a file on this Mac."
+            case .unsafePath: "Hashtag can’t open that address: part of its path (such as “..”, a hidden name or an unusual character) can’t be kept safely as a file."
             case .notOpened: "The document was downloaded, but it wasn’t opened."
             }
         }
@@ -525,8 +525,9 @@ nonisolated enum RemoteDocs {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Quarantine the file like a browser download.
+    /// Quarantine the file like a browser download. (iOS has no such mark, and nothing to launch.)
     private static func quarantine(_ file: URL, from source: URL) {
+        #if os(macOS)
         var values = URLResourceValues()
         values.quarantineProperties = [
             kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String,
@@ -535,6 +536,7 @@ nonisolated enum RemoteDocs {
         ]
         var file = file
         try? file.setResourceValues(values)
+        #endif
     }
 
     /// How long since a cached copy was last fetched or checked against the server.
