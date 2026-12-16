@@ -40,7 +40,21 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         case changed(LoadedFile)
         case missing
         case failed(String)
+
+        /// Which it is, whatever the details: they can come again and again.
+        enum Kind { case changed, missing, failed }
+        var kind: Kind {
+            switch self {
+            case .changed: .changed
+            case .missing: .missing
+            case .failed: .failed
+            }
+        }
     }
+
+    /// The size of text chosen in iOS, beside its usual one. Applied on top of Hashtag's own setting, never stored in it.
+    @ObservationIgnored var textScale = 1.0 { didSet { if textScale != oldValue { applyAppearance() } } }
+    static func scaled(_ size: Double, by scale: Double) -> Double { min((size * scale).rounded(), 60) }
 
     @ObservationIgnored weak var editor: EditorController?
     /// The line at the top of the page, or of the editor.
@@ -445,6 +459,7 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         // Previews open on hover, which a finger doesn't do; and a phone is narrower than any width setting.
         values["previews"] = "0"
         values["width"] = "medium"
+        values["fontSize"] = String(Int(Self.scaled(AppSettings.shared.fontSize, by: textScale)))
         run("window.hashtag.setAppearance({ theme, width, font, fontSize: Number(fontSize), focus, stats, progress, previews })", values)
     }
 

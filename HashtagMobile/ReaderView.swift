@@ -14,6 +14,9 @@ struct ReaderView: View {
     @State private var blockedLink: DocumentPlace?
     @State private var choosing = false
     @FocusState private var findFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// How much larger or smaller than usual the user has text set in iOS.
+    @ScaledMetric(relativeTo: .body) private var textScale = 100
     private let settings = AppSettings.shared
 
     private enum Sheet: Identifiable { case outline, settings; var id: Self { self } }
@@ -31,7 +34,7 @@ struct ReaderView: View {
             .background(Color.page)
             .overlay { placeholder }
             .overlay {
-                if model.editing { EditorView(model: model, fontSize: settings.fontSize).ignoresSafeArea(.container).background(Color.page) }
+                if model.editing { EditorView(model: model, fontSize: ReaderModel.scaled(settings.fontSize, by: textScale / 100)).ignoresSafeArea(.container).background(Color.page) }
             }
             .safeAreaInset(edge: .top) {
                 if model.problem != nil { problemBanner }
@@ -64,7 +67,15 @@ struct ReaderView: View {
                     Task { await model.save() }
                 }
             }
+            .onChange(of: textScale, initial: true) { model.textScale = textScale / 100 }
             .onChange(of: settings.webAppearance) { model.applyAppearance() }
+            .onChange(of: model.problem?.kind) { _, kind in
+                // Nothing more goes into the file until the user chooses, so it can't only be seen.
+                guard kind != nil else { return }
+                var words = AttributedString("\(problemTitle). Use the Choose button above the text.")
+                words.accessibilitySpeechAnnouncementPriority = .high
+                AccessibilityNotification.Announcement(words).post()
+            }
             .onChange(of: settings.loadRemoteImages) { model.remoteImagesChanged() }
             .sheet(item: $sheet) { sheet in
                 switch sheet {
@@ -221,26 +232,42 @@ struct ReaderView: View {
     }
 
     private var findBar: some View {
-        HStack(spacing: 12) {
+        // At the accessibility sizes the words get a row to themselves.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
             TextField("Find in document", text: $words)
                 .focused($findFocused).autocorrectionDisabled().textInputAutocapitalization(.never)
                 .submitLabel(.search).onSubmit { model.findNext() }
-            if !words.isEmpty {
-                Text(model.findCount == 0 ? "None" : model.findIndex < 0 ? "\(model.findCount) found" : "\(model.findIndex + 1) of \(model.findCount)")
-                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit().fixedSize()
-            }
-            Group {
-                Button("Previous", systemImage: "chevron.up") { model.findPrevious() }
-                Button("Next", systemImage: "chevron.down") { model.findNext() }
-            }
-            .disabled(model.findCount == 0)
-            Button("Done", systemImage: "xmark") { finding = false; words = ""; model.clearSearch() }
+                .frame(minHeight: 44)
+            HStack(spacing: 0) { findControls }
         }
-        .labelStyle(.iconOnly).imageScale(.large)
-        .padding(.horizontal, 18).padding(.vertical, 14)
-        .glassEffect()
+        .padding(.leading, 18).padding(.trailing, 6).padding(.vertical, 3)
+        .glassEffect(in: .rect(cornerRadius: 25))
         .padding(.horizontal, 12).padding(.bottom, 8)
         .onChange(of: words) { if finding { model.search(words) } }
+    }
+
+    @ViewBuilder private var findControls: some View {
+        if !words.isEmpty {
+            Text(model.findCount == 0 ? "None" : model.findIndex < 0 ? "\(model.findCount) found" : "\(model.findIndex + 1) of \(model.findCount)")
+                .font(.footnote).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                .padding(.trailing, 4)
+        }
+        if typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+        Group {
+            findButton("Previous", "chevron.up") { model.findPrevious() }
+            findButton("Next", "chevron.down") { model.findNext() }
+        }
+        .disabled(model.findCount == 0)
+        findButton("Done", "xmark") { finding = false; words = ""; model.clearSearch() }
+    }
+
+    /// Room for a finger: the symbol alone is about a third of it.
+    private func findButton(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).labelStyle(.iconOnly).imageScale(.large)
+                .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+        }
     }
 
     @ViewBuilder private var noticeView: some View {

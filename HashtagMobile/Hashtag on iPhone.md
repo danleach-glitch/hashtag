@@ -36,7 +36,7 @@ Keep the folder in **iCloud Drive** and open it here with **Open Folder**. A cha
 | --- | --- |
 | Jump to a heading | Tap the list button, bottom left |
 | Find words | Tap the magnifying glass |
-| Change text size, font, light or dark | Tap the letters, bottom right |
+| Change text size, font, light or dark | Tap the letters, bottom right. The size set in iOS counts too |
 | Fold a section | Tap the arrow beside its heading |
 | Look closely at a picture | Tap it. Tap again for full size |
 | Go back after a link | Swipe from the left edge |
