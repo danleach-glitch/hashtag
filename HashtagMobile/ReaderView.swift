@@ -175,14 +175,14 @@ struct ReaderView: View {
     }
 
     private var problemBanner: some View {
-        HStack {
+        banner {
             Label(problemTitle, systemImage: "exclamationmark.triangle").font(.footnote)
-            Spacer()
-            Button("Choose…") { choosing = true }.font(.footnote.weight(.semibold))
+        } actions: {
+            Button { choosing = true } label: {
+                Text("Choose…").font(.footnote.weight(.semibold)).frame(minHeight: 44).contentShape(.rect)
+            }
+            .padding(.trailing, 14)
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .glassEffect()
-        .padding(.horizontal, 12)
         .alert(problemTitle, isPresented: $choosing) {
             switch model.problem {
             case .changed:
@@ -216,19 +216,34 @@ struct ReaderView: View {
     }
 
     private func pictureBanner(_ folder: String) -> some View {
-        HStack {
+        banner {
             Text("This shows pictures from the folder “\(folder)”, which Hashtag can’t read yet.").font(.footnote)
-            Spacer()
-            Button("Allow…") { pickingFolder = true }.font(.footnote.weight(.semibold))
+        } actions: {
+            Button { pickingFolder = true } label: {
+                Text("Allow…").font(.footnote.weight(.semibold)).frame(minHeight: 44).contentShape(.rect)
+            }
             Button { model.picturesDeclined = true } label: {
                 Label("Not Now", systemImage: "xmark").labelStyle(.iconOnly).font(.footnote.weight(.semibold))
                     .frame(width: 44, height: 44).contentShape(.rect)
             }
             .tint(.secondary)
         }
-        .padding(.leading, 16).padding(.trailing, 2).padding(.vertical, 2)
-        .glassEffect()
+    }
+
+    /// Words with their buttons beside them, or below at the accessibility sizes. It lies over the
+    /// page, so its text stops growing before it would cover all of it.
+    private func banner(@ViewBuilder _ words: () -> some View, @ViewBuilder actions: () -> some View) -> some View {
+        let tall = typeSize.isAccessibilitySize
+        let layout = tall ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            words().frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, tall ? 10 : 8)
+            HStack(spacing: 8) { actions() }
+        }
+        .padding(.leading, 16).padding(.trailing, 2)
+        .glassEffect(in: .rect(cornerRadius: 24))
         .padding(.horizontal, 12)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
     private var findBar: some View {
