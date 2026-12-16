@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import Foundation
+#endif
 import Observation
 
 /// Reading preferences shared by every window, persisted in UserDefaults.
@@ -32,6 +36,12 @@ final class AppSettings {
 
     static let fontSizeRange: ClosedRange<Double> = 12...28
 
+    #if os(macOS)
+    static let defaultFontSize: Double = 16
+    #else
+    static let defaultFontSize: Double = 17
+    #endif
+
     private let defaults = UserDefaults.standard
 
     var theme: Theme { didSet { save(theme.rawValue, "theme"); applyAppAppearance() } }
@@ -51,7 +61,7 @@ final class AppSettings {
         width = Width(rawValue: defaults.string(forKey: "width") ?? "") ?? .medium
         font = BodyFont(rawValue: defaults.string(forKey: "font") ?? "") ?? .sans
         let size = defaults.double(forKey: "fontSize")
-        fontSize = size == 0 ? 16 : size
+        fontSize = size == 0 ? Self.defaultFontSize : size
         let editorSize = defaults.double(forKey: "editorFontSize")
         editorFontSize = editorSize == 0 ? 13 : editorSize
         loadRemoteImages = defaults.object(forKey: "loadRemoteImages") as? Bool ?? true
@@ -64,11 +74,14 @@ final class AppSettings {
     private func save(_ value: Any, _ key: String) { defaults.set(value, forKey: key) }
 
     func applyAppAppearance() {
+        // (On iOS the root view follows the setting: see HashtagMobileApp.)
+        #if os(macOS)
         switch theme {
         case .system: NSApp.appearance = nil
         case .light: NSApp.appearance = NSAppearance(named: .aqua)
         case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
         }
+        #endif
     }
 
     func zoom(_ delta: Double) {

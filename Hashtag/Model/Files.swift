@@ -1,4 +1,7 @@
+import Foundation
+#if os(macOS)
 import AppKit
+#endif
 import Observation
 
 nonisolated enum Paths {
@@ -112,6 +115,47 @@ nonisolated struct LoadedFile {
     }
 }
 
+/// Saving for the iPhone editor, which saves by itself and so must never write over something it hasn't seen.
+nonisolated extension LoadedFile {
+    enum SaveOutcome {
+        case saved(String.Encoding)
+        /// The file no longer holds the text the edits started from. Nothing was written.
+        case changed(LoadedFile)
+        /// The file has gone. Nothing was written.
+        case missing
+    }
+
+    /// Write `text` over `url` if it still holds `base`; with no `base`, whatever is there now (or nothing).
+    static func save(_ text: String, to url: URL, replacing base: String?, encoding: String.Encoding) throws -> SaveOutcome {
+        // Through symlinks, as on the Mac, instead of replacing the link.
+        let target = url.resolvingSymlinksInPath()
+        if let base {
+            guard FileManager.default.fileExists(atPath: target.path) else { return .missing }
+            let current = try read(target)
+            if current.text == text { return .saved(current.encoding) }
+            guard current.text == base else { return .changed(current) }
+        }
+        do {
+            try text.write(to: target, atomically: true, encoding: encoding)
+            return .saved(encoding)
+        } catch {
+            // The edit added characters the old encoding can't hold.
+            if encoding != .utf8, !text.canBeConverted(to: encoding) {
+                return try save(text, to: url, replacing: nil, encoding: .utf8)
+            }
+            // A file picked by itself, without its folder, can't be swapped for a new one: write into it.
+            // The caller keeps a draft, in case this is cut short.
+            guard FileManager.default.isWritableFile(atPath: target.path), let data = text.data(using: encoding) else { throw error }
+            let handle = try FileHandle(forWritingTo: target)
+            defer { try? handle.close() }
+            try handle.write(contentsOf: data)
+            try handle.truncate(atOffset: UInt64(data.count))
+            try handle.synchronize()
+            return .saved(encoding)
+        }
+    }
+}
+
 nonisolated enum Markdown {
     static let extensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mkdn", "mdx", "mdwn"]
     static func isMarkdown(_ url: URL) -> Bool { extensions.contains(url.pathExtension.lowercased()) }
@@ -221,6 +265,7 @@ enum FolderSearch {
     }
 }
 
+#if os(macOS)
 /// Watches a folder tree with FSEvents (file-level events), delivering changes on the main queue.
 final class FolderWatcher {
     struct Event {
@@ -281,6 +326,7 @@ private nonisolated func folderWatcherCallback(
         watcher.handler(events)
     }
 }
+#endif
 
 /// Watches one file with a kqueue vnode source. Editors and agents often save by writing a new file
 /// and renaming it over the old one, so after a rename or delete the watch re-attaches to the path.
@@ -336,7 +382,6 @@ final class FileWatcher {
     isolated deinit { stop() }
 }
 
-/// Recently opened files and folders.
 /// Where each file was last read (its top source line), so it reopens there. Kept in memory and
 /// written to UserDefaults after a pause; the 300 most recent files are remembered.
 enum ScrollMemory {
@@ -345,10 +390,20 @@ enum ScrollMemory {
     private static var order: [String] = UserDefaults.standard.stringArray(forKey: key + ".order") ?? []
     private static var flush: Task<Void, Never>?
 
-    static func line(for url: URL) -> Int? { lines[Paths.key(url)] }
+    /// On iOS the app's own folder moves with every update, so files in it are remembered relative to it.
+    private static func name(_ url: URL) -> String {
+        let path = Paths.key(url)
+        #if os(iOS)
+        let own = Paths.tidy(NSHomeDirectory())
+        if path.hasPrefix(own + "/") { return "~" + path.dropFirst(own.count) }
+        #endif
+        return path
+    }
+
+    static func line(for url: URL) -> Int? { lines[name(url)] }
 
     static func remember(_ line: Int, for url: URL) {
-        let k = Paths.key(url)
+        let k = name(url)
         guard lines[k] != line else { return }
         lines[k] = line
         order.removeAll { $0 == k }
@@ -368,6 +423,7 @@ enum ScrollMemory {
     }
 }
 
+#if os(macOS)
 /// Recently opened files and folders. Cached and observable, so the Open Recent menu and the
 /// Welcome screen don't hit the disk every time they draw; missing files are pruned when the app
 /// becomes active.
@@ -413,3 +469,4 @@ final class Recents {
         shared.refresh()
     }
 }
+#endif

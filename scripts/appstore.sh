@@ -1,9 +1,10 @@
 #!/bin/zsh
-# Builds Hashtag for the Mac App Store: archives the sandboxed Release build, signs it for App
-# Store distribution and makes the installer package App Store Connect takes.
+# Builds Hashtag for the App Store: archives the Release build (sandboxed, on the Mac), signs it for
+# App Store distribution and makes the package App Store Connect takes.
 #
-#   scripts/appstore.sh            build and sign; leaves build/appstore/Hashtag.pkg to check
-#   scripts/appstore.sh --upload   the same, then sends it to App Store Connect (TestFlight first)
+#   scripts/appstore.sh            build and sign the Mac app; leaves build/appstore/Hashtag.pkg to check
+#   scripts/appstore.sh --ios      the iPhone app instead; leaves build/appstore-ios/Hashtag.ipa
+#   add --upload                   the same, then sends it to App Store Connect (TestFlight first)
 #
 # Needs, in the environment or in ~/.hashtag-release/apple.env (private: never commit it):
 #   TEAM                                    the Apple developer team id
@@ -15,8 +16,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 die() { print -u2 "appstore.sh: $*"; exit 1; }
 
-upload=no
-[[ "${1:-}" == "--upload" ]] && upload=yes
+upload=no platform=macOS scheme=Hashtag out=build/appstore package=pkg
+for option in "$@"; do
+  case "$option" in
+    --upload) upload=yes ;;
+    --ios) platform=iOS scheme=HashtagMobile out=build/appstore-ios package=ipa ;;
+    *) die "unknown option $option" ;;
+  esac
+done
 [[ -f "$HOME/.hashtag-release/apple.env" ]] && source "$HOME/.hashtag-release/apple.env"
 for name in TEAM ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH; do
   [[ -n "${(P)name:-}" ]] || die "$name isn't set (environment or ~/.hashtag-release/apple.env)"
@@ -24,7 +31,6 @@ done
 [[ -f "$ASC_KEY_PATH" ]] || die "no API key file at ASC_KEY_PATH"
 auth=(-allowProvisioningUpdates -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" -authenticationKeyPath "$ASC_KEY_PATH")
 
-out=build/appstore
 DD="${TMPDIR:-/tmp}/hashtag-appstore-dd"
 archive="$DD/Hashtag.xcarchive"
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
@@ -36,7 +42,7 @@ rm -rf "$out" && mkdir -p "$out"
 # Every upload needs a build number higher than the last: the time, to the minute.
 build_number=$(date -u +%Y%m%d%H%M)
 version=$(awk -F'"' '/MARKETING_VERSION/ {print $2; exit}' project.yml)
-print "==> Hashtag $version ($build_number)"
+print "==> Hashtag $version ($build_number) for $platform"
 
 (cd web && npm ci --silent && npm run build >/dev/null) || die "the web build failed"
 # What ships is what is committed: nothing changed, staged or new on the side.
@@ -44,16 +50,19 @@ print "==> Hashtag $version ($build_number)"
 xcodegen generate -q
 
 print "==> Archiving"
-xcodebuild -project Hashtag.xcodeproj -scheme Hashtag -configuration Release -destination 'generic/platform=macOS' \
+xcodebuild -project Hashtag.xcodeproj -scheme "$scheme" -configuration Release -destination "generic/platform=$platform" \
   -archivePath "$archive" -derivedDataPath "$DD" "${auth[@]}" \
   DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
   CURRENT_PROJECT_VERSION="$build_number" archive -quiet || die "the archive failed"
 
-app="$archive/Products/Applications/Hashtag.app"
-for bundle in "$app" "$app"/Contents/PlugIns/*.appex; do
-  entitlements=$(codesign -d --entitlements - "$bundle" 2>/dev/null || true)
-  [[ "$entitlements" == *com.apple.security.app-sandbox* ]] || die "$(basename "$bundle") isn't sandboxed"
-done
+# Every iPhone app is sandboxed; a Mac app only if it asks to be.
+if [[ $platform == macOS ]]; then
+  app="$archive/Products/Applications/Hashtag.app"
+  for bundle in "$app" "$app"/Contents/PlugIns/*.appex; do
+    entitlements=$(codesign -d --entitlements - "$bundle" 2>/dev/null || true)
+    [[ "$entitlements" == *com.apple.security.app-sandbox* ]] || die "$(basename "$bundle") isn't sandboxed"
+  done
+fi
 # Kept beside the package: its symbols read crash reports for this build.
 ditto "$archive" "$out/Hashtag-$build_number.xcarchive"
 
@@ -77,8 +86,8 @@ xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$DD/Expor
 if [[ $upload == yes ]]; then
   print "==> Sent to App Store Connect: build $build_number appears under TestFlight once Apple has processed it (usually 10 to 30 minutes)."
 else
-  pkg=$(ls "$out"/*.pkg 2>/dev/null | head -1)
-  [[ -n "$pkg" ]] || die "no installer package was made"
-  pkgutil --check-signature "$pkg" | sed -n '1,3p'
-  print "==> $pkg ($(du -h "$pkg" | cut -f1)). To send it: scripts/appstore.sh --upload"
+  pkg=$(ls "$out"/*."$package" 2>/dev/null | head -1)
+  [[ -n "$pkg" ]] || die "no package was made"
+  if [[ $package == pkg ]]; then pkgutil --check-signature "$pkg" | sed -n '1,3p'; fi
+  print "==> $pkg ($(du -h "$pkg" | cut -f1)). To send it, run this again with --upload"
 fi

@@ -1,9 +1,12 @@
-import AppKit
 import JavaScriptCore
+#if os(macOS)
 import QuickLookUI
+#else
+import QuickLook
+#endif
 import UniformTypeIdentifiers
 
-/// Space-bar previews of Markdown in Finder, rendered like the app (same CSS, same Markdown rules).
+/// Previews of Markdown in Finder (the space bar) and on iPhone (Files, Mail, Messages), rendered like the app (same CSS, same Markdown rules).
 /// Quick Look shows HTML with scripts off, so the Markdown is rendered here with JavaScriptCore.
 final class PreviewProvider: QLPreviewProvider, QLPreviewingController {
     func providePreview(for request: QLFilePreviewRequest) async throws -> QLPreviewReply {
@@ -33,6 +36,7 @@ nonisolated enum Renderer {
         <html data-theme="system" data-width="medium" data-font="sans">
         <head>
         <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
         <style>\(css)</style>
         <style>body { padding: 8px 0 40px; } .markdown img:not([src^="data:"]) { display: none; }</style>

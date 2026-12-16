@@ -52,3 +52,16 @@ jobs:
           xcodebuild -project Hashtag.xcodeproj -scheme Hashtag \
             -destination 'platform=macOS' -derivedDataPath build/DerivedData \
             test | tail -n 200
+
+  iphone:
+    name: iPhone app builds
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -project Hashtag.xcodeproj -scheme HashtagMobile \
+            -destination 'generic/platform=iOS' -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 100
