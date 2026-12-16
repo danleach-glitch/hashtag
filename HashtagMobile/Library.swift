@@ -94,6 +94,13 @@ final class Library {
         return url
     }
 
+    /// Take up access to a folder on the home screen that holds `url`, if there is one; whether that did it.
+    func unlock(_ url: URL) -> Bool {
+        let key = Paths.key(url)
+        for folder in folders where key.hasPrefix(folder.id + "/") { reachFolder(folder) }
+        return Access.covers(url)
+    }
+
     private func reachFolder(_ entry: Entry) {
         var stale = false
         if let bookmark = entry.bookmark, let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale), !Paths.isDeleted(url) { Access.start(url) }

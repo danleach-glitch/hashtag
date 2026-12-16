@@ -20,8 +20,10 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     private(set) var viewingPicture = false
     private(set) var findCount = 0
     private(set) var findIndex = -1
-    /// A picture is in a folder the app was never given.
-    private(set) var pictureBlocked = false
+    /// Pictures in folders the app was never given.
+    private(set) var blockedPictures: [URL] = []
+    /// The user would rather not allow the folder: don't ask again while this is open.
+    var picturesDeclined = false
     /// The Markdown is showing, to change, instead of the page.
     private(set) var editing = false
     /// Why the edits aren't in the file. Nothing more is written until the user has chosen what to do.
@@ -83,7 +85,7 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
         config.userContentController.add(WeakMessageHandler(self), name: "hashtag")
-        handler.onBlocked = { [weak self] _ in self?.pictureBlocked = true }
+        handler.onBlocked = { [weak self] in self?.blocked($0) }
         webView.navigationDelegate = self
         webView.allowsLinkPreview = false
         webView.isOpaque = false
@@ -367,9 +369,26 @@ final class ReaderModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         Navigator.shared.message = "“\(name)” was moved or deleted while you were editing it. Your version is kept in Files, under On My iPhone → Hashtag → Recovered."
     }
 
-    /// The document's folder was just allowed.
+    private func blocked(_ picture: URL) {
+        // Its folder may have been allowed another day.
+        if Library.shared.unlock(picture) { Task { render(preserveScroll: true) } }
+        else if !blockedPictures.contains(picture), blockedPictures.count < 200 { blockedPictures.append(picture) }
+    }
+
+    /// The folder the first of those pictures is in, by the name Files gives it.
+    var blockedFolder: String? {
+        blockedPictures.first.map {
+            switch $0.deletingLastPathComponent().lastPathComponent {
+            case "com~apple~CloudDocs": "iCloud Drive"
+            case "File Provider Storage": "On My iPhone"
+            case let name: name
+            }
+        }
+    }
+
+    /// A folder was just allowed.
     func folderAllowed() async {
-        pictureBlocked = false
+        blockedPictures = []
         if text == nil { await load() } else { render(preserveScroll: true) }
     }
 

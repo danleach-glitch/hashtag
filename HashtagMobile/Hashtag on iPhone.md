@@ -57,7 +57,7 @@ Pages opened from the web, and this guide, are for reading only.
 
 ## Pictures or links that need a folder
 
-When you open one file, iOS lets Hashtag read only that file, not the pictures and files beside it. Hashtag asks when it needs them: choose the folder that holds the file, and it is remembered.
+When you open one file, iOS lets Hashtag read only that file, not the pictures and files beside it. Hashtag asks when it needs them: choose the folder it names, or one that holds it, and it is remembered.
 
 ## Privacy
 

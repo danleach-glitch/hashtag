@@ -35,7 +35,7 @@ struct ReaderView: View {
             }
             .safeAreaInset(edge: .top) {
                 if model.problem != nil { problemBanner }
-                else if model.pictureBlocked, !finding, !model.viewingPicture, !model.editing { pictureBanner }
+                else if let folder = model.blockedFolder, !model.picturesDeclined, !finding, !model.viewingPicture, !model.editing { pictureBanner(folder) }
             }
             .safeAreaInset(edge: .bottom) { if finding { findBar } }
             .overlay(alignment: .bottom) { noticeView }
@@ -204,13 +204,18 @@ struct ReaderView: View {
         }
     }
 
-    private var pictureBanner: some View {
+    private func pictureBanner(_ folder: String) -> some View {
         HStack {
-            Text("Some pictures are in a folder Hashtag can’t read yet.").font(.footnote)
+            Text("This shows pictures from the folder “\(folder)”, which Hashtag can’t read yet.").font(.footnote)
             Spacer()
             Button("Allow…") { pickingFolder = true }.font(.footnote.weight(.semibold))
+            Button { model.picturesDeclined = true } label: {
+                Label("Not Now", systemImage: "xmark").labelStyle(.iconOnly).font(.footnote.weight(.semibold))
+                    .frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .tint(.secondary)
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
+        .padding(.leading, 16).padding(.trailing, 2).padding(.vertical, 2)
         .glassEffect()
         .padding(.horizontal, 12)
     }
@@ -291,7 +296,13 @@ struct ReaderView: View {
         guard let folder else { return }
         Access.start(folder)
         Library.shared.add(folder, isFolder: true)
-        guard Access.covers(link?.url ?? model.url.deletingLastPathComponent()) else {
+        if link == nil, model.text != nil {
+            // For the pictures, which needn't be beside the document.
+            guard model.blockedPictures.contains(where: Access.covers) else {
+                model.notice = model.blockedFolder.map { "The pictures are in “\($0)”. Choose that folder." }
+                return
+            }
+        } else if !Access.covers(link?.url ?? model.url.deletingLastPathComponent()) {
             model.notice = "That folder doesn’t hold this file"
             return
         }
