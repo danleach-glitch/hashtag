@@ -89,7 +89,7 @@ struct FolderView: View {
 
     private func create() {
         guard let name = MarkdownEdit.fileName(newName) else {
-            navigator.message = "That can’t be a file name. Leave out / : and \\, and don’t start it with a full stop."
+            navigator.message = MarkdownEdit.badName
             return
         }
         Task {

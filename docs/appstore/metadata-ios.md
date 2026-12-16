@@ -37,7 +37,7 @@ EDIT WHEN YOU NEED TO
 • Buttons above the keyboard for headings, bold, italic, lists, tasks and links
 • Saves by itself, into the same file, wherever it is kept
 • If the file changed somewhere else meanwhile, asks which version to keep instead of writing over it
-• Start a new file in any folder you have opened
+• Start a new file and keep it wherever you like
 
 FIND YOUR WAY
 • Search the names and text of every Markdown file in a folder
@@ -80,7 +80,7 @@ A screen recording on a real iPhone, starting with launching the app, saves a ro
 
 2. Purpose and audience: Hashtag is a reader and editor for Markdown files, the plain-text format used for READMEs, documentation, notes and AI-generated text. It is for developers, writers, students and anyone who keeps documents in Markdown. It is free, needs no account and collects no data.
 
-3. Setup and access: no login or setup is needed. To try it without any files of your own: tap Guide on the home screen for a document that comes with the app; or tap + > Open Web Address and enter github.com/danleach-glitch/hashtag. To open your own, tap + > Open File or Open Folder. To edit, open a file or folder of your own and tap the pencil at the top (the guide and web pages are for reading only); changes save by themselves. In a document, the buttons at the bottom show the contents, find words, and change the text and appearance; the ... menu shares, copies and folds sections.
+3. Setup and access: no login or setup is needed. To try it without any files of your own: tap Guide on the home screen for a document that comes with the app; or tap + > Open Web Address and enter github.com/danleach-glitch/hashtag. To open your own, tap + > Open File or Open Folder. To write something new, tap + > New File, name it and choose where to keep it. To edit, open a file or folder of your own and tap the pencil at the top (the guide and web pages are for reading only); changes save by themselves. In a document, the buttons at the bottom show the contents, find words, and change the text and appearance; the ... menu shares, copies and folds sections.
 
 4. External services: none. There is no server, account service, analytics, advertising, payment processor or AI service. The network is used only to download a document the user asked for, over https from the site named, and for pictures inside a document, which load from wherever it points (Settings > Load remote images turns that off).
 

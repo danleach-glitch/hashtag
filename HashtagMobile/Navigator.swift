@@ -44,12 +44,12 @@ final class Navigator {
     }
 
     /// Something picked in a file picker, or sent here by the system.
-    func open(picked url: URL) {
+    func open(picked url: URL, editing: Bool = false) {
         Access.start(url)
         if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
             openFolder(url, fresh: true)
         } else {
-            open(DocumentPlace(url: url), fresh: true)
+            open(DocumentPlace(url: url, editing: editing), fresh: true)
         }
     }
 

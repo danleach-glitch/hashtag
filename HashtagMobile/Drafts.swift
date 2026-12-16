@@ -61,6 +61,17 @@ nonisolated enum Writing {
         return outcome
     }
 
+    /// An empty file in the app's temporary folder, for the user to choose a place for. One left
+    /// from a time they didn't is cleared first.
+    static func blank(_ name: String) throws -> URL {
+        let folder = URL.temporaryDirectory.appending(path: "New File")
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: name)
+        try Data().write(to: url)
+        return url
+    }
+
     /// A new file in `folder`; fails if one of that name is there.
     @concurrent static func create(_ name: String, in folder: URL) async throws -> URL {
         let url = folder.appending(path: name)

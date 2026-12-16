@@ -107,4 +107,6 @@ nonisolated struct MarkdownEdit: Equatable {
         let endings = ["md", "markdown", "mdown", "mkd", "mkdn", "mdx", "mdwn", "txt"]
         return endings.contains((name as NSString).pathExtension.lowercased()) ? name : name + ".md"
     }
+
+    static let badName = "That can’t be a file name. Leave out / : and \\, and don’t start it with a full stop."
 }

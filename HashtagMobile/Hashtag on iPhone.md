@@ -15,10 +15,11 @@ From then on, tapping an `.md` file in Files opens it here.
 > [!NOTE]
 > In Mail, Messages and other apps, tapping an attachment shows a quick preview first. Tap the **Share** button there and choose **Hashtag** to open it in full.
 
-## Open something to read
+## Open or start a file
 
 Tap **+** on the home screen:
 
+- **New File** to write something new. Name it, then choose where to keep it: iCloud Drive, On My iPhone or anywhere else in Files.
 - **Open File** for one document.
 - **Open Folder** for a project or a notes folder. This is the best way in: links between files work, pictures show, and you can search all of it.
 - **Open Web Address** for a GitHub repository or file, a gist, or any Markdown file on the web. It stays on your iPhone to read offline.
@@ -48,7 +49,7 @@ Tap the pencil at the top of a document to see its Markdown, and the tick when y
 
 - The buttons above the keyboard make headings, bold, italic, lists, tasks and links. Tap **Heading** again for a smaller one.
 - The arrows at the top undo and redo.
-- To start a new file, open a folder and tap the pencil there.
+- To start a new file, tap **+** on the home screen and choose **New File**, or open a folder and tap the pencil there.
 
 If the file was changed somewhere else while you were editing it, Hashtag writes nothing until you choose which version to keep. If it was deleted, your version is kept in Files, under **On My iPhone → Hashtag → Recovered**.
 
