@@ -10,6 +10,8 @@ struct FolderView: View {
     @State private var query = ""
     @State private var results: [SearchFileResult]?
     @State private var searching = false
+    /// What `results` are for, and whether they are all of them: coming back from a document starts the search task again.
+    @State private var searched = ""
     @State private var naming = false
     @State private var newName = ""
 
@@ -117,12 +119,14 @@ struct FolderView: View {
         // The README is what a folder is usually opened for.
         let isReadme = { (node: FileNode) in !node.isFolder && node.url.deletingPathExtension().lastPathComponent.lowercased() == "readme" }
         let ordered = scan.nodes.filter(isReadme) + scan.nodes.filter { !isReadme($0) }
-        if nodes != ordered { nodes = ordered }
+        if nodes != ordered { nodes = ordered; searched = "" }
         truncated = scan.truncated
     }
 
     private func search() async {
-        results = nil
+        if words == searched, results != nil, !searching { return }
+        if words != searched { results = nil }
+        searched = words
         searching = false
         guard !words.isEmpty else { return }
         try? await Task.sleep(for: .milliseconds(250))

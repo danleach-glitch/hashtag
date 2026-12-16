@@ -277,6 +277,8 @@ nonisolated struct SearchFileResult: Identifiable, Sendable {
 }
 
 enum FolderSearch {
+    /// More files than this is a list to narrow down, not to read, and costs seconds to draw.
+    nonisolated static let most = 300
     /// Read at once. A file still in iCloud holds its place until it has been downloaded.
     private nonisolated static let atOnce = 4
     /// Its own threads: reads that wait for iCloud would otherwise hold up everything else that is
@@ -295,9 +297,11 @@ enum FolderSearch {
                                 partial: (@MainActor @Sendable ([SearchFileResult]) -> Void)? = nil) async -> [SearchFileResult] {
         let needle = query.trimmingCharacters(in: .whitespaces)
         guard !needle.isEmpty else { return [] }
-        // By name first: that needs no reading, and holds for a file that can't be read.
+        // By name first: that needs no reading, and holds for a file that can't be read. (The ending
+        // counts only when it is being typed: every name has an "m" and a "d" in it otherwise.)
         var found: [SearchFileResult?] = files.map {
-            $0.lastPathComponent.localizedCaseInsensitiveContains(needle) ? SearchFileResult(url: $0, hits: []) : nil
+            let name = needle.contains(".") ? $0.lastPathComponent : $0.deletingPathExtension().lastPathComponent
+            return name.localizedCaseInsensitiveContains(needle) ? SearchFileResult(url: $0, hits: []) : nil
         }
         await withTaskGroup(of: (Int, [SearchHit])?.self) { group in
             var next = 0, total = 0
@@ -315,7 +319,7 @@ enum FolderSearch {
             if partial != nil { tick() }
             while reading > 0, let done = await group.next() {
                 guard let (index, hits) = done else {
-                    if let partial, !Task.isCancelled { await partial(found.compactMap(\.self)); tick() }
+                    if let partial, !Task.isCancelled { await partial(list(found)); tick() }
                     continue
                 }
                 reading -= 1
@@ -326,7 +330,19 @@ enum FolderSearch {
             }
             group.cancelAll()
         }
-        return found.compactMap(\.self)
+        return list(found)
+    }
+
+    /// In the order of the files. When there are too many, those that only match by name give way.
+    private nonisolated static func list(_ found: [SearchFileResult?]) -> [SearchFileResult] {
+        let all = found.compactMap(\.self)
+        guard all.count > most else { return all }
+        var withHits = min(all.count { !$0.hits.isEmpty }, most), byName = most - withHits
+        return all.filter {
+            if $0.hits.isEmpty { byName -= 1; return byName >= 0 }
+            withHits -= 1
+            return withHits >= 0
+        }
     }
 
     private nonisolated static func hits(_ needle: String, in url: URL) -> [SearchHit] {

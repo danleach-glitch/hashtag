@@ -178,6 +178,18 @@ private func edit(_ marked: String, _ make: (NSString, NSRange) -> MarkdownEdit)
         #expect(hits > 2000 && hits <= 2300)
     }
 
+    /// Every Markdown file's name has "m" and "d" in it, and thousands of rows freeze the list.
+    @Test func aLetterDoesNotListEverything() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = try (0..<30).map { try make("\($0).md", $0 == 7 ? "d" : "x") }
+        #expect(await FolderSearch.run("d", in: files).map { $0.url.lastPathComponent } == ["7.md"])
+        #expect(await FolderSearch.run("7.md", in: files).map { $0.url.lastPathComponent } == ["7.md", "17.md", "27.md"])
+        // Names that match give way to words that do.
+        let many = (0..<400).map { folder.appending(path: "note \($0).md") } + [try make("last.md", "a note")]
+        let results = await FolderSearch.run("note", in: many)
+        #expect(results.count == FolderSearch.most && results.last?.url.lastPathComponent == "last.md")
+    }
+
     @Test func deletedPlaces() {
         #expect(Paths.isDeleted(URL(filePath: "/a/Mobile Documents/com~apple~CloudDocs/.Trash/x.md")))
         #expect(!Paths.isDeleted(URL(filePath: "/a/Trash/x.md")))

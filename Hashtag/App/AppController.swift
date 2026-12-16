@@ -313,7 +313,18 @@ final class AppController {
         // The panel handed over this file for now; keep it, so it reopens next time.
         Access.remember(url)
         open(url)
-        controllers.first { $0.workspace.isShowing(url) }?.workspace.mode = .edit
+        guard let controller = controllers.first(where: { $0.workspace.isShowing(url) }) else { return }
+        controller.workspace.mode = .edit
+        Task {
+            // The editor is made the next time the window draws, unless it was showing already.
+            for _ in 0..<40 {
+                if let text = controller.workspace.editor?.textView, let window = text.window, window === controller.window {
+                    window.makeFirstResponder(text)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+        }
     }
 
     private func makeWindow(_ workspace: Workspace) {
