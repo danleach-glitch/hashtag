@@ -93,7 +93,14 @@ The first version of Hashtag.
 App Review asked for these (Guideline 2.1, December 2026), with a screen recording on a real Mac that starts with launching the app. Keep them in App Review Information → Notes.
 
 ```
-1. Screen recording: attached. It starts with launching the app and shows the typical flow: opening a folder, reading, quick navigation (Command-K), search, editing, the Tags, Link Check and graph views, opening a web link, export, and Quick Look. The app has no accounts, no user-generated content shared with other users, and no paid content or in-app purchases.
+1. Video: "how-to-review-hashtag.mp4" is attached (2 minutes, no sound, captions on screen). It is recorded in the real app on a real Mac, starting with launching it, and shows each step below, what the app doesn't do, and five things to test. The app has no accounts, no user-generated content shared with other users, and no paid content or in-app purchases.
+
+Five things to test:
+- Help > Sample Folder: read the built-in notes.
+- Command-K, type "road", press Return: jump to a note.
+- Option-Command-3 for Tags, then Option-Command-G for the graph.
+- Command-O to open your own Markdown file, Command-2 to edit beside the page, Command-S to save.
+- Command-L, then https://github.com/danleach-glitch/hashtag: read a public document.
 
 2. Purpose and audience: Hashtag is a native Mac reader and editor for Markdown files, the plain-text format used for READMEs, documentation, notes and AI-generated text. It is for writers, developers, students and anyone who keeps notes or documents in Markdown. It shows a Markdown file, or a whole folder of them, as a clean, readable page with diagrams, maths and highlighted code, updates live while the file changes, makes a folder searchable and navigable in a keystroke, and lets the user edit and export. It is free, needs no account and collects no data.
 

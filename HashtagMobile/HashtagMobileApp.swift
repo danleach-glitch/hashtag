@@ -8,7 +8,7 @@ struct HashtagMobileApp: App {
     var body: some Scene {
         WindowGroup {
             HomeView()
-                .preferredColorScheme(settings.theme == .system ? nil : settings.theme == .dark ? .dark : .light)
+                .background(WindowAppearance(theme: settings.theme))
                 .onOpenURL { navigator.open(link: $0) }
                 .task {
                     #if DEBUG
@@ -40,6 +40,33 @@ struct HashtagMobileApp: App {
         }
     }
     #endif
+}
+
+/// Sets light or dark on the window, so a sheet that is already open changes too: `preferredColorScheme` leaves it as it was.
+private struct WindowAppearance: UIViewRepresentable {
+    let theme: AppSettings.Theme
+
+    final class Probe: UIView {
+        var style = UIUserInterfaceStyle.unspecified { didSet { window?.overrideUserInterfaceStyle = style } }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            window?.overrideUserInterfaceStyle = style
+        }
+    }
+
+    func makeUIView(context: Context) -> Probe {
+        let view = Probe()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: Probe, context: Context) {
+        view.style = switch theme {
+        case .system: .unspecified
+        case .light: .light
+        case .dark: .dark
+        }
+    }
 }
 
 extension Color {
