@@ -62,25 +62,31 @@ The first version of Hashtag for iPhone.
 
 At least one is required, up to ten: 1260 × 2736 (what an iPhone Air takes), 1290 × 2796 or 1320 × 2868, portrait. In this order:
 
-1. A document with headings, a table and code
+1. A document with headings and code
 2. A Mermaid diagram
 3. A folder being searched
 4. The contents list
 5. Editing, with the keyboard up
-6. Dark appearance
+6. Maths, in dark appearance
 
 Use documents that don't describe the Mac app (the Sample Folder does) and show nobody's real files.
 
 ## App Review notes
 
-A screen recording on a real iPhone, starting with launching the app, saves a round: Apple asked for one for the Mac app.
+Attach the video `how-to-review-hashtag-iphone.mp4` (filmed on a real iPhone, starting with launching the app; Apple asked for a recording for the Mac app). App Store Connect takes one attachment.
 
 ```
-1. Screen recording: attached, on a real iPhone, starting with launching the app. The app has no accounts, no user-generated content shared with other users, and no paid content or in-app purchases.
+1. Video: "how-to-review-hashtag-iphone.mp4" is attached (1 min 42 s, recorded on a real iPhone, starting with launching the app). It shows the main features, what the app doesn't do and five things to test:
+- Tap Guide on the home screen: a document that comes with the app.
+- Tap + > Open Web Address and enter github.com/danleach-glitch/hashtag.
+- Tap + > New File, name it, choose where to keep it and write: it saves by itself.
+- Tap + > Open Folder, choose a folder with Markdown files in it, search it and open a result.
+- In a document, tap the text button at the bottom right: try Dark, then Load remote images.
+The app has no accounts, no user-generated content shared with other users, and no paid content or in-app purchases.
 
 2. Purpose and audience: Hashtag is a reader and editor for Markdown files, the plain-text format used for READMEs, documentation, notes and AI-generated text. It is for developers, writers, students and anyone who keeps documents in Markdown. It is free, needs no account and collects no data.
 
-3. Setup and access: no login or setup is needed. To try it without any files of your own: tap Guide on the home screen for a document that comes with the app; or tap + > Open Web Address and enter github.com/danleach-glitch/hashtag. To open your own, tap + > Open File or Open Folder. To write something new, tap + > New File, name it and choose where to keep it. To edit, open a file or folder of your own and tap the pencil at the top (the guide and web pages are for reading only); changes save by themselves. In a document, the buttons at the bottom show the contents, find words, and change the text and appearance; the ... menu shares, copies and folds sections.
+3. Setup and access: no login or setup is needed, and the first three tests above need no files of your own. To edit a file, open it and tap the pencil at the top (the guide and web pages are for reading only). In a document, the buttons at the bottom show the contents, find words, and change the text and appearance; the ... menu shares, copies and folds sections.
 
 4. External services: none. There is no server, account service, analytics, advertising, payment processor or AI service. The network is used only to download a document the user asked for, over https from the site named, and for pictures inside a document, which load from wherever it points (Settings > Load remote images turns that off).
 
