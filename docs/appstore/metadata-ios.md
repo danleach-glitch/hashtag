@@ -1,6 +1,6 @@
 # App Store listing: iPhone
 
-**Draft: not entered in App Store Connect yet.** The iPhone app joins the Mac app's record (Apple ID 6842309933, bundle id `com.danleach.hashtag`) as a second platform: one free app on both. Anything not here is as in [metadata.md](metadata.md): category, price, age rating, App Privacy, URLs, copyright, export compliance.
+Version 1.0.0 was submitted for review on 17 December 2026. The iPhone app joins the Mac app's record (Apple ID 6842309933, bundle id `com.danleach.hashtag`) as a second platform: one free app on both. Anything not here is as in [metadata.md](metadata.md): category, price, age rating, App Privacy, URLs, copyright, export compliance.
 
 ## Shared with the Mac listing
 
